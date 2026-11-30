@@ -705,7 +705,9 @@ namespace HCSynthByGloss
 			if (morpheme != null)
 				id = morpheme.Gloss;
 			//id = (int?)morpheme.Properties[MsaID] ?? 0;
-			return new XElement(name, new XAttribute("id", id), rule.Name);
+			// A template group begins with no rule; "***" is the FieldWorks mark for a missing
+			// string.
+			return new XElement(name, new XAttribute("id", id), rule == null ? "***" : rule.Name);
 		}
 
 		private XElement CreateAllomorphElement(Allomorph allomorph)
