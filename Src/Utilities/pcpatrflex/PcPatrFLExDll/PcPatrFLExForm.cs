@@ -32,6 +32,7 @@ namespace SIL.PcPatrFLEx
 		private Font AnalysisFont { get; set; }
 		private Font VernacularFont { get; set; }
 		private Boolean BadGlossesFound = false;
+		private Boolean ProcessingText = false;
 
 		public static string m_strRegKey = "Software\\SIL\\PcPatrFLEx";
 		const string m_strLastDatabase = "LastDatabase";
@@ -82,6 +83,8 @@ namespace SIL.PcPatrFLEx
 		string FLExCategories = PcPatrFLExDll_Strings.ksFLExCategories;
 		string PCPATRReferenceManual = PcPatrFLExDll_Strings.ksPcPatrReference;
 		string helpsPath = "";
+		PcPatrBrowserApp browser;
+		string andResult;
 
 		public PcPatrFLExForm()
 		{
@@ -161,7 +164,7 @@ namespace SIL.PcPatrFLEx
 				// Center the vertical splitter as a default
 				splitContainer1.SplitterDistance = splitContainer1.Width / 2;
 			}
-		}
+}
 		private void BuildHelpContextMenu()
 		{
 			helpContextMenu = new ContextMenuStrip();
@@ -338,16 +341,51 @@ namespace SIL.PcPatrFLEx
 			Application.DoEvents();
 			var selectedSegmentsToShow = lbSegments.SelectedItems;
 			BadGlossesFound = false;
+			ProcessingText = false;
 			string ana = GetAnaForm(selectedSegmentsToShow);
 			if (!AllWordsAreParsed(ana))
 				return;
 			if (!BadGlossesFound)
 			{
-				string andResult;
-				PcPatrBrowserApp browser;
-				var grammarOK = ProcessANAFileAndShowResults(ana, out andResult, out browser);
-				if (grammarOK && browser.PropertiesChosen.Count() != 0)
+				ProcessANAFileAndShowResults(ana, out andResult);
+			}
+			Cursor.Current = Cursors.Default;
+		}
+
+		private PcPatrBrowserApp ShowPcPatrBrowser(string andResult)
+		{
+			if (browser == null || browser.IsDisposed)
+				browser = new PcPatrBrowserApp(GetAppBaseDir());
+			browser.AdjustUIForPcPatrFLEx();
+			browser.LanguageInfo.GlossFontFace = AnalysisFont.FontFamily.Name;
+			browser.LanguageInfo.GlossFontSize = AnalysisFont.Size;
+			browser.LanguageInfo.GlossFontStyle = AnalysisFont.Style;
+			browser.LanguageInfo.LexFontFace = VernacularFont.FontFamily.Name;
+			browser.LanguageInfo.LexFontSize = VernacularFont.Size;
+			browser.LanguageInfo.LexFontStyle = VernacularFont.Style;
+			browser.LanguageInfo.UseRTL = Cache.LanguageProject.DefaultVernacularWritingSystem.RightToLeftScript;
+			browser.LoadAnaFile(andResult);
+			browser.DisambiguateInFLExClicked += Browser_DisambiguateInFLExClicked;
+			browser.FormClosed += OnBrowserClosed;
+			browser.Show();
+			return browser;
+		}
+
+		private void Browser_DisambiguateInFLExClicked(object sender, string e)
+		{
+			Cursor.Current = Cursors.WaitCursor;
+			EnableTextsAndSegments(false);
+			if (ProcessingText)
+			{
+				var selectedTextToShow = lbTexts.SelectedItem as IText;
+				var textdisambiguator = new TextDisambiguation(selectedTextToShow, browser.PropertiesChosen, andResult);
+				textdisambiguator.Disambiguate(Cache);
+			}
+			else
+			{
+				if (browser.PropertiesChosen.Count() != 0)
 				{
+					var selectedSegmentsToShow = lbSegments.SelectedItems;
 					var result = browser.PropertiesChosen;
 					int i = 0;
 					foreach (var segToShow in selectedSegmentsToShow)
@@ -361,23 +399,25 @@ namespace SIL.PcPatrFLEx
 					}
 				}
 			}
+			EnableTextsAndSegments(true);
 			Cursor.Current = Cursors.Default;
 		}
 
-		private PcPatrBrowserApp ShowPcPatrBrowser(string andResult)
+		private void EnableTextsAndSegments(bool value)
 		{
-			var browser = new PcPatrBrowserApp(GetAppBaseDir());
-			browser.AdjustUIForPcPatrFLEx();
-			browser.LanguageInfo.GlossFontFace = AnalysisFont.FontFamily.Name;
-			browser.LanguageInfo.GlossFontSize = AnalysisFont.Size;
-			browser.LanguageInfo.GlossFontStyle = AnalysisFont.Style;
-			browser.LanguageInfo.LexFontFace = VernacularFont.FontFamily.Name;
-			browser.LanguageInfo.LexFontSize = VernacularFont.Size;
-			browser.LanguageInfo.LexFontStyle = VernacularFont.Style;
-			browser.LanguageInfo.UseRTL = Cache.LanguageProject.DefaultVernacularWritingSystem.RightToLeftScript;
-			browser.LoadAnaFile(andResult);
-			browser.ShowDialog();
-			return browser;
+			btnDisambiguate.Enabled = value;
+			btnParse.Enabled = value;
+			lbTexts.Enabled = value;
+			lbSegments.Enabled = value;
+		}
+		private void OnBrowserClosed(object sender, FormClosedEventArgs e)
+		{
+			if (browser != null)
+			{
+				browser.DisambiguateInFLExClicked -= Browser_DisambiguateInFLExClicked;
+				browser.FormClosed -= OnBrowserClosed;
+				browser = null;
+			}
 		}
 
 		private void DisambiguateSegment(SegmentToShow selectedSegmentToShow, string result)
@@ -576,23 +616,16 @@ namespace SIL.PcPatrFLEx
 			Application.DoEvents();
 			var selectedTextToShow = lbTexts.SelectedItem as IText;
 			BadGlossesFound = false;
+			ProcessingText = true;
 			string ana = GetAnaForm(selectedTextToShow);
 			if (!AllWordsAreParsed(ana))
 				return;
 			if (!BadGlossesFound)
 			{
-				string andResult;
-				PcPatrBrowserApp browser;
-				bool grammarOK = false;
 				if (RunIndividually)
-					grammarOK = ProcessIndividuallyAndShowResults(selectedTextToShow, out andResult, out browser);
+					ProcessIndividuallyAndShowResults(selectedTextToShow, out andResult);
 				else
-					grammarOK = ProcessANAFileAndShowResults(ana, out andResult, out browser);
-				if (grammarOK)
-				{
-					var textdisambiguator = new TextDisambiguation(selectedTextToShow, browser.PropertiesChosen, andResult);
-					textdisambiguator.Disambiguate(Cache);
-				}
+					ProcessANAFileAndShowResults(ana, out andResult);
 			}
 			Cursor.Current = Cursors.Default;
 		}
@@ -624,7 +657,7 @@ namespace SIL.PcPatrFLEx
 			return true;
 		}
 
-		private bool ProcessANAFileAndShowResults(string ana, out string andResult, out PcPatrBrowserApp browser)
+		private bool ProcessANAFileAndShowResults(string ana, out string andResult)
 		{
 			string anaFile = Path.Combine(Path.GetTempPath(), "Invoker.ana");
 			File.WriteAllText(anaFile, ana);
@@ -640,7 +673,6 @@ namespace SIL.PcPatrFLEx
 			}
 			else
 			{
-				browser = null;
 				ReportFailure(andResult);
 				return false;
 			}
@@ -659,11 +691,51 @@ namespace SIL.PcPatrFLEx
 			}
 			MessageBox.Show(message + "",
 			PcPatrFLExDll_Strings.ksGrammarError, MessageBoxButtons.OK, MessageBoxIcon.Error);
-			Process.Start(andResult.Replace(".and", ".log"));
+
+			string logFile = Path.ChangeExtension(andResult, ".log");
+			if (!File.Exists(logFile))
+				return;
+			string errorsAndWarnings = ExtractErrorsAndWarningsFromLog(logFile);
+			string errorsFile = Path.Combine(Path.GetDirectoryName(logFile), "InvokerErrors.log");
+			File.WriteAllText(errorsFile, errorsAndWarnings, new UTF8Encoding(false));
+			Process.Start(errorsFile);
 			return;
 		}
 
-		private bool ProcessIndividuallyAndShowResults(IText selectedTextToShow, out string andResult, out PcPatrBrowserApp browser)
+		private static string ExtractErrorsAndWarningsFromLog(string logFile)
+		{
+			StringBuilder sb = new StringBuilder();
+			using (var reader = new StreamReader(logFile, Encoding.UTF8))
+			{
+				string line;
+				bool copyGrammarFileUsed = true;
+				bool copyNext = false;
+				while ((line = reader.ReadLine()) != null)
+				{
+					if (copyGrammarFileUsed)
+					{  // the first line contains location of grammar file
+						sb.Append(line);
+						sb.Append("\n\n");
+						copyGrammarFileUsed = false;
+					}
+					if (line.Contains("WARNING") || line.Contains("ERROR"))
+					{
+						sb.Append(line);
+						sb.Append('\n');
+						copyNext = true;
+					}
+					else if (copyNext)
+					{
+						sb.Append(line);
+						sb.Append("\n\n");
+						copyNext = false;
+					}
+				}
+			}
+			return sb.ToString();
+		}
+
+		private bool ProcessIndividuallyAndShowResults(IText selectedTextToShow, out string andResult)
 		{
 			var sb = new StringBuilder();
 			var sbAND = new StringBuilder();
@@ -716,7 +788,6 @@ namespace SIL.PcPatrFLEx
 						}
 						else
 						{
-							browser = null;
 							ReportFailure(andResult);
 							return false;
 						}
@@ -733,7 +804,6 @@ namespace SIL.PcPatrFLEx
 			}
 			else
 			{
-				browser = null;
 				ReportFailure(andResult);
 				return false;
 			}
