@@ -659,23 +659,32 @@ namespace SIL.PcPatrFLEx
 			}
 			MessageBox.Show(message + "",
 				PcPatrFLExDll_Strings.ksGrammarError, MessageBoxButtons.OK, MessageBoxIcon.Error);
-			string logFile = andResult.Replace(".and", ".log");
-			string logContent = extractErrosAndWarningsFromLog(logFile);
-			var utf8NoBom = new UTF8Encoding(encoderShouldEmitUTF8Identifier: false);
-			File.WriteAllText(logFile, logContent, utf8NoBom);
-			Process.Start(logFile);
+			string logFile = Path.ChangeExtension(andResult, ".log");
+			if (!File.Exists(logFile))
+				return;
+			string errorsAndWarnings = ExtractErrorsAndWarningsFromLog(logFile);
+			string errorsFile = Path.Combine(Path.GetDirectoryName(logFile), "InvokerErrors.log");
+			File.WriteAllText(errorsFile, errorsAndWarnings, new UTF8Encoding(false));
+			Process.Start(errorsFile);
 			return;
 		}
 
-		private static string extractErrosAndWarningsFromLog(string logFile)
+		private static string ExtractErrorsAndWarningsFromLog(string logFile)
 		{
 			StringBuilder sb = new StringBuilder();
 			using (var reader = new StreamReader(logFile, Encoding.UTF8))
 			{
 				string line;
+				bool copyGrammarFileUsed = true;
 				bool copyNext = false;
 				while ((line = reader.ReadLine()) != null)
 				{
+					if (copyGrammarFileUsed)
+					{  // the first line contains location of grammar file
+						sb.Append(line);
+						sb.Append("\n\n");
+						copyGrammarFileUsed = false;
+					}
 					if (line.Contains("WARNING") || line.Contains("ERROR"))
 					{
 						sb.Append(line);
