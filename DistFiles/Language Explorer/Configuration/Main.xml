@@ -859,6 +859,8 @@ I (RandyR) brought them into this file, just to keep track of them for the time 
 		<panel id="Sort" width="Contents" minwidth="40" assemblyPath="FwControls.dll" class="SIL.FieldWorks.Common.Controls.StatusBarTextBox"/>
 		<panel id="Filter" width="Contents" minwidth="40" assemblyPath="FwControls.dll" class="SIL.FieldWorks.Common.Controls.StatusBarTextBox"/>
         <panel id="ParsingDev" width="Contents" minwidth="40" assemblyPath="FwControls.dll" class="SIL.FieldWorks.Common.Controls.StatusBarTextBox"/>
+		<!-- Shows a notice while a conflicting save from another program pauses saving (LT-22929). -->
+		<panel id="SavingPaused" width="Contents" assemblyPath="FwControls.dll" class="SIL.FieldWorks.Common.Controls.StatusBarTextBox"/>
 		<panel id="RecordNumber" width="Contents" minwidth="40"/>
 	</statusbar>
 	<!-- ********************************************************** -->

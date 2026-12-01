@@ -442,4 +442,12 @@ Without these, we cannot find related entries.</value>
   <data name="ksRedoPromote" xml:space="preserve">
     <value>Redo Promote</value>
   </data>
+  <data name="ksSavingPaused" xml:space="preserve">
+    <value>Saving paused until Refresh (F5)</value>
+    <comment>Status bar notice shown while a conflicting change from another program blocks saving.</comment>
+  </data>
+  <data name="ksSavingPausedToolTip" xml:space="preserve">
+    <value>Your changes conflict with changes that another program has saved, so FieldWorks is not saving any of your changes. To resume saving, choose View &gt; Refresh (F5). Refreshing discards your unsaved changes, so copy any work you want to keep first.</value>
+    <comment>Tooltip on the status bar notice shown while saving is paused.</comment>
+  </data>
 </root>
