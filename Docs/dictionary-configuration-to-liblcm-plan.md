@@ -340,7 +340,7 @@ Known drift: Word disables borders and falls back to the default analysis writin
 3. **Rewrite `CssGenerator` and `WordStylesGenerator`** to translate `ResolvedStyle`. Format-specific choices stay in the writers: Word's disabled borders, CSS `flex-line-height`, `page-break-*`, and CSS counters. Decide per difference whether the Normal-style font fallback belongs in the resolver (both writers) or stays Word-only, using output diffs.
 4. **Remove the model mutation** at `CssGenerator.cs:1393`, where style generation sets `node.CSSClassNameOverride` for numbered lists. That property is persisted configuration and is written from worker threads. `CssGenerator` computes the counter name through `ConfigurationNodeNaming` without writing to the node.
 
-**Done when:** `CssGeneratorTests` (131 tests), `LcmWordGeneratorTests` (33 tests), and the 0.O-0 document tests pass, new resolver unit tests cover each property group, and CSS and Word output for a sample project is unchanged apart from any reconciliation agreed in step 3.
+**Done when:** `CssGeneratorTests` (131 tests), `LcmWordGeneratorTests` (32 tests), and the 0.O-0 document tests pass, new resolver unit tests cover each property group, and CSS and Word output for a sample project is unchanged apart from any reconciliation agreed in step 3.
 
 ### 0.M Prepare the XHTML and CSS writers to move (depends on 0.B–0.E, 0.G, 0.L)
 
@@ -402,10 +402,11 @@ Split into four items. 0.O-0 adds the tests that the other three, and 0.L, rely 
   - a right-to-left vernacular with a right-to-left entry style
   - a left-to-right dictionary with a right-to-left analysis language
   - a reversal index
-- **Run `OpenXmlValidator` on each generated document now,** against the unchanged writer. List any errors it reports in the PR. Each one is decided on its own: fix it as a separate change before 0.L, or record it as a known baseline that the 1.D validation test allows. Fixing one changes Word output, so that is better done before the move than during it.
-- **Scope:** these are tests only. The Word writer does not change in this item.
+- **Schema validation is tracked in LT-22927, not in these tests.** The four saved documents were checked with `OpenXmlValidator` against the unchanged writer. All four fail against the Office 2007 schema, which the export targets on purpose for cross-platform support. LT-22927 lists the errors and the code that writes each one. The 0.O-0 tests contain no validator code. The fix for LT-22927 adds one assertion to them: the validator reports no errors against the Office 2007 schema. Until then no test checks schema validity. Fixing the errors changes Word output, so that is better done before the move than during it.
+- **Scope:** these are tests only. The Word writer does not change in this item, with one exception: the setter of the static `IsBidi` becomes `internal` so the test fixture can reset it between tests.
 - **Later phases:** the tests move to liblcm with the Word writer and run on Linux (1.D). A right-to-left project joins the 0.P smoke list, because XML assertions do not show how Word renders the result.
-- **Done when:** the new tests pass against the Word writer as it is on `main`, and the validator results are recorded.
+- **Status (2026-12-01):** eight tests are written on branch `word-export-document-tests` and pass. The validation errors are filed as LT-22927. One question is open for review: right-to-left text in a left-to-right dictionary gets no `w:rtl` mark, and a test records that as it is.
+- **Done when:** the new tests pass against the Word writer as it is on `main`, and the validation errors are filed.
 
 #### 0.O-1 Image sizing without WPF (depends on 0.O-0; start early)
 
@@ -421,7 +422,8 @@ Split into four items. 0.O-0 adds the tests that the other three, and 0.L, rely 
 - `LcmWordGenerator` keeps per-export state in statics: `s_styleCollection` (`:43`), `IsBidi` (`:50`), `MasterFragment` (`:51`), and the locks `_collectionLock` / `_masterFragmentLock` (`:44-45`). Two Word exports in one process share them.
 - Move all of it onto the `LcmWordGenerator` instance (one per export).
 - `WordStyleCollection.cs:238` reads `LcmWordGenerator.IsWritingSystemRightToLeft`; keep that a pure static helper.
-- **Done when:** `LcmWordGeneratorTests` (33 tests) and the 0.O-0 document tests pass, and Word output is unchanged.
+- 0.O-0 worked around the statics in the test fixture: `Setup` resets `IsBidi` through an `internal` setter, and `LcmWordGeneratorTests` is marked `[NonParallelizable]`. Remove the reset, the setter, and the attribute with the statics.
+- **Done when:** `LcmWordGeneratorTests` (32 tests) and the 0.O-0 document tests pass, and Word output is unchanged.
 
 #### 0.O-3 Remove FW types from `SavePublishedDocx` (depends on 0.B, 0.C, 0.D, 0.E, 0.F, 0.L, 0.O-0, 0.O-2)
 
@@ -514,7 +516,7 @@ Split into four items. 0.O-0 adds the tests that the other three, and 0.L, rely 
   - in-memory migration without write-back
   - pre-8.3 detection
   - `XhtmlDocumentWriter`: a full document for a small project, with and without letter headings
-  - `SavePublishedDocx`: the document tests from 0.O-0 move here with their fixtures, including the right-to-left ones and the `OpenXmlValidator` check (with any known baseline recorded in 0.O-0)
+  - `SavePublishedDocx`: the document tests from 0.O-0 move here with their fixtures, including the right-to-left ones. The validity assertion (no `OpenXmlValidator` errors against the Office 2007 schema) comes with the fix for LT-22927; without that fix, the XML assertions are the only Word coverage on Linux
   - the image size reader from 0.O-1, using test images in each supported format
 - **Sort parity:** add a test, or a documented manual check, that compares FW's clerk ordering with `DefaultDictionaryEntrySource` on a sample project. It cannot run in liblcm CI because it needs FW, so put it in FW in Phase 2 (2.D).
 
