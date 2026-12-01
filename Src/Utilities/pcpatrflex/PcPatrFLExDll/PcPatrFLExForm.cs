@@ -658,9 +658,48 @@ namespace SIL.PcPatrFLEx
 				message = PcPatrFLExDll_Strings.ksPcPatrGrammarError;
 			}
 			MessageBox.Show(message + "",
-			PcPatrFLExDll_Strings.ksGrammarError, MessageBoxButtons.OK, MessageBoxIcon.Error);
-			Process.Start(andResult.Replace(".and", ".log"));
+				PcPatrFLExDll_Strings.ksGrammarError, MessageBoxButtons.OK, MessageBoxIcon.Error);
+			string logFile = Path.ChangeExtension(andResult, ".log");
+			if (!File.Exists(logFile))
+				return;
+			string errorsAndWarnings = ExtractErrorsAndWarningsFromLog(logFile);
+			string errorsFile = Path.Combine(Path.GetDirectoryName(logFile), "InvokerErrors.log");
+			File.WriteAllText(errorsFile, errorsAndWarnings, new UTF8Encoding(false));
+			Process.Start(errorsFile);
 			return;
+		}
+
+		private static string ExtractErrorsAndWarningsFromLog(string logFile)
+		{
+			StringBuilder sb = new StringBuilder();
+			using (var reader = new StreamReader(logFile, Encoding.UTF8))
+			{
+				string line;
+				bool copyGrammarFileUsed = true;
+				bool copyNext = false;
+				while ((line = reader.ReadLine()) != null)
+				{
+					if (copyGrammarFileUsed)
+					{  // the first line contains location of grammar file
+						sb.Append(line);
+						sb.Append("\n\n");
+						copyGrammarFileUsed = false;
+					}
+					if (line.Contains("WARNING") || line.Contains("ERROR"))
+					{
+						sb.Append(line);
+						sb.Append('\n');
+						copyNext = true;
+					}
+					else if (copyNext)
+					{
+						sb.Append(line);
+						sb.Append("\n\n");
+						copyNext = false;
+					}
+				}
+			}
+			return sb.ToString();
 		}
 
 		private bool ProcessIndividuallyAndShowResults(IText selectedTextToShow, out string andResult, out PcPatrBrowserApp browser)
