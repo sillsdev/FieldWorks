@@ -4,7 +4,14 @@
 
 using System;
 using System.Collections.Generic;
+using System.Linq;
+using Avalonia;
 using Avalonia.Controls;
+using Avalonia.Controls.Presenters;
+using Avalonia.Controls.Primitives.PopupPositioning;
+using Avalonia.Input;
+using Avalonia.Interactivity;
+using Avalonia.VisualTree;
 
 namespace SIL.FieldWorks.Common.FwAvalonia.Detail
 {
@@ -60,7 +67,7 @@ namespace SIL.FieldWorks.Common.FwAvalonia.Detail
 		/// <summary>Builds the flyout (separated from Show for headless testing).</summary>
 		public static MenuFlyout Build(IReadOnlyList<DetailMenuItem> items)
 		{
-			var flyout = new MenuFlyout();
+			var flyout = Configure(new MenuFlyout());
 			foreach (var control in CreateControls(items))
 				flyout.Items.Add(control);
 			// A host menu is a popup like any other: a rebuild while it is up dismisses it
@@ -71,12 +78,30 @@ namespace SIL.FieldWorks.Common.FwAvalonia.Detail
 		}
 
 		/// <summary>
+		/// Gives a detail-view context menu its dismissal and placement. The click that closes
+		/// the menu still reaches the control under it. A menu opened without a pointer drops
+		/// from the caret of a text box, else from the target's bottom-left corner.
+		/// </summary>
+		/// <param name="flyout">The menu to configure.</param>
+		/// <returns><paramref name="flyout"/>.</returns>
+		public static MenuFlyout Configure(MenuFlyout flyout)
+		{
+			// Swallowing that click would leave focus in the old field, so the next
+			// keyboard menu would open there instead of where the user clicked.
+			flyout.OverlayDismissEventPassThrough = true;
+			// A right-click still opens at the pointer: the flyout overrides this then.
+			flyout.Placement = PlacementMode.Custom;
+			flyout.CustomPopupPlacementCallback = PlaceUnderCaret;
+			return flyout;
+		}
+
+		/// <summary>
 		/// Shows the flyout over a target control: at the pointer for a right-click, dropped from
 		/// the target when the request carries no pointer position.
 		/// </summary>
 		/// <param name="items">The menu items; null or empty shows nothing.</param>
 		/// <param name="target">The control to open over; null shows nothing.</param>
-		/// <param name="atPointer">False drops the menu from the target's bottom-left corner --
+		/// <param name="atPointer">False drops the menu as <see cref="Configure"/> places it --
 		/// the context-menu key, Shift+F10, and keyboard button activation.</param>
 		/// <returns>The flyout that was shown, or null when there was nothing to show.</returns>
 		public static MenuFlyout Show(IReadOnlyList<DetailMenuItem> items, Control target,
@@ -85,10 +110,62 @@ namespace SIL.FieldWorks.Common.FwAvalonia.Detail
 			if (items == null || items.Count == 0 || target == null)
 				return null;
 			var flyout = Build(items);
-			if (!atPointer)
-				flyout.Placement = PlacementMode.BottomEdgeAlignedLeft;
 			flyout.ShowAt(target, showAtPointer: atPointer);
 			return flyout;
+		}
+
+		/// <summary>
+		/// Makes a right press focus a text editor and put its caret at the pointer, keeping a
+		/// selection the press lands in, so the menu that opens on the release belongs to it.
+		/// </summary>
+		/// <param name="surface">The editor, or the panel holding it and its per-run
+		/// display.</param>
+		/// <param name="box">The editor the menu acts on.</param>
+		/// <returns>The teardown that removes the handler.</returns>
+		internal static Action FocusOnRightPress(Control surface, TextBox box)
+		{
+			// On the per-run display the press has just swapped the box in, so it is laid out
+			// before the caret is placed.
+			EventHandler<PointerPressedEventArgs> rightPress = (s, e) =>
+			{
+				if (!e.GetCurrentPoint(surface).Properties.IsRightButtonPressed || !box.IsVisible)
+					return;
+				if (!box.IsFocused)
+					box.Focus();
+				surface.UpdateLayout();
+				FwReferenceVectorField.PlaceCaretAtPointer(box, e);
+			};
+			surface.AddHandler(InputElement.PointerPressedEvent, rightPress, RoutingStrategies.Bubble,
+				handledEventsToo: true);
+			return () => surface.RemoveHandler(InputElement.PointerPressedEvent, rightPress);
+		}
+
+		// The anchor arrives as the target's bounds in top-level coordinates; the
+		// positioner mirrors left and right itself for a right-to-left target.
+		private static void PlaceUnderCaret(CustomPopupPlacement placement)
+		{
+			var caret = CaretBounds(placement.Target as TextBox);
+			if (caret.HasValue)
+				placement.AnchorRectangle = caret.Value;
+			placement.Anchor = PopupAnchor.BottomLeft;
+			placement.Gravity = PopupGravity.BottomRight;
+		}
+
+		// The caret's line-high rectangle in top-level coordinates; null without a presenter
+		// or a laid-out line.
+		private static Rect? CaretBounds(TextBox box)
+		{
+			var presenter = box?.GetVisualDescendants().OfType<TextPresenter>().FirstOrDefault();
+			var topLevel = TopLevel.GetTopLevel(box);
+			if (presenter == null || topLevel == null)
+				return null;
+			var toTopLevel = presenter.TransformToVisual(topLevel);
+			if (!toTopLevel.HasValue)
+				return null;
+			var caret = presenter.TextLayout.HitTestTextPosition(box.CaretIndex);
+			if (caret.Height <= 0)
+				return null;
+			return caret.TransformToAABB(toTopLevel.Value);
 		}
 
 		private static IEnumerable<Control> CreateControls(IReadOnlyList<DetailMenuItem> items)

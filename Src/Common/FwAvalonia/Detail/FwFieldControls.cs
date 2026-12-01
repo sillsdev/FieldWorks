@@ -727,7 +727,7 @@ namespace SIL.FieldWorks.Common.FwAvalonia.Detail
 						await CopySelectionAsync(box, currentRich, clipboard);
 					copyItem.Click += copyClick;
 
-					var contextMenu = new MenuFlyout();
+					var contextMenu = DetailMenuFlyout.Configure(new MenuFlyout());
 					_teardown.Add(PopupReporting.Wire(contextMenu));
 					contextMenu.Items.Add(copyItem);
 					var richTextOps = new[] { styleMenuItem, wsMenuItem, linkMenuItem, orcDeleteMenuItem }
@@ -750,8 +750,10 @@ namespace SIL.FieldWorks.Common.FwAvalonia.Detail
 				// swapping to the editable box on focus; a uniform value renders the bare box.
 				var valueContent = CreateValueContentWithFontSwap(field, automationId, wsKey, box,
 					currentRich, !valueIsReadOnly, valueStop);
-
 				var rowPanel = CreateRowPanel(abbrev, valueContent, showWritingSystemAbbreviation, wsAbbrevColumnWidth);
+				// Either menu then belongs to the field that was right-clicked; a bridged row's
+				// abbreviation raises its menu too.
+				_teardown.Add(DetailMenuFlyout.FocusOnRightPress(hasBridge ? rowPanel : valueContent, box));
 				// The whole row opens the in-string menu. The box's tunnelling handler wins
 				// inside the value.
 				if (hasBridge)
@@ -1604,7 +1606,7 @@ namespace SIL.FieldWorks.Common.FwAvalonia.Detail
 					};
 					removeItem.Click += removeClick;
 					var itemText = text;
-					var itemMenu = new MenuFlyout { Items = { removeItem } };
+					var itemMenu = DetailMenuFlyout.Configure(new MenuFlyout { Items = { removeItem } });
 					itemText.ContextFlyout = itemMenu;
 					// A rebuild under the Remove menu dismisses it, like any other popup.
 					var itemMenuTeardown = PopupReporting.Wire(itemMenu);
@@ -1951,9 +1953,8 @@ namespace SIL.FieldWorks.Common.FwAvalonia.Detail
 
 		/// <summary>
 		/// Ends the menu gesture; focus returns to the editor when the menu took it, it held
-		/// focus when the gesture began, or a command wrote to it. That holds for a menu
-		/// dismissed by a click elsewhere too: the dismissing click reaches nothing, as under a
-		/// WinForms context menu, so the editor is still where the user was.
+		/// focus when the gesture began, or a command wrote to it. A click elsewhere that
+		/// dismissed the menu still lands after this, so the control it lands on can take focus.
 		/// </summary>
 		public void EndMenuGesture()
 		{

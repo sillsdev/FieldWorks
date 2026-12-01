@@ -824,14 +824,16 @@ namespace SIL.FieldWorks.Common.FwAvalonia.Detail
 			var show = new MenuItem { Header = FwAvaloniaStrings.ReversalShowInReversalIndex };
 			EventHandler<RoutedEventArgs> click = (s, e) => jump();
 			show.Click += click;
-			var menu = new MenuFlyout { Items = { show } };
+			var menu = DetailMenuFlyout.Configure(new MenuFlyout { Items = { show } });
 			EventHandler opening = (s, e) => show.IsEnabled = !string.IsNullOrEmpty(box.Text);
 			menu.Opening += opening;
 			var previousMenu = box.ContextFlyout;
 			box.ContextFlyout = menu;
 			var popupTeardown = PopupReporting.Wire(menu);
+			var rightPressTeardown = DetailMenuFlyout.FocusOnRightPress(box, box);
 			_teardown.Add(() =>
 			{
+				rightPressTeardown();
 				box.RemoveHandler(InputElement.PointerPressedEvent, pressed);
 				show.Click -= click;
 				menu.Opening -= opening;

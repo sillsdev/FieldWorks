@@ -321,19 +321,7 @@ namespace SIL.FieldWorks.Common.FwAvalonia.Detail
 			ParagraphSelection selection)
 		{
 			box.ContextFlyout = null;
-			// On the per-run display the press has just swapped the box in, so it is laid out
-			// before the caret is placed.
-			EventHandler<PointerPressedEventArgs> rightPress = (s, e) =>
-			{
-				if (!e.GetCurrentPoint(valueContent).Properties.IsRightButtonPressed || !box.IsVisible)
-					return;
-				if (!box.IsFocused)
-					box.Focus();
-				valueContent.UpdateLayout();
-				FwReferenceVectorField.PlaceCaretAtPointer(box, e);
-			};
-			valueContent.AddHandler(InputElement.PointerPressedEvent, rightPress,
-				Avalonia.Interactivity.RoutingStrategies.Bubble, handledEventsToo: true);
+			var rightPressTeardown = DetailMenuFlyout.FocusOnRightPress(valueContent, box);
 			EventHandler<ContextRequestedEventArgs> requested = (s, e) =>
 			{
 				_menuRequested(DetailMenuRequest.FromContextRequested(box, e, field, DetailMenuKind.ContextMenu,
@@ -343,7 +331,7 @@ namespace SIL.FieldWorks.Common.FwAvalonia.Detail
 			valueContent.AddHandler(ContextRequestedEvent, requested);
 			_teardown.Add(() =>
 			{
-				valueContent.RemoveHandler(InputElement.PointerPressedEvent, rightPress);
+				rightPressTeardown();
 				valueContent.RemoveHandler(ContextRequestedEvent, requested);
 			});
 		}
