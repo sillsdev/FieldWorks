@@ -24,7 +24,7 @@ namespace SIL.FieldWorks.ParatextLexiconPlugin
 		[TearDown]
 		public void TearDown()
 		{
-			(m_ui as IDisposable)?.Dispose();
+			m_ui?.Dispose();
 			m_ui = null;
 		}
 
