@@ -76,7 +76,10 @@ namespace SIL.FieldWorks.FwCoreDlgs
 		/// <summary/>
 		public readonly LcmCache Cache;
 
-		/// <summary/>
+		/// <summary>
+		/// Raised during a save that changed the current writing system list, before the save's
+		/// unit of work closes.
+		/// </summary>
 		public event EventHandler WritingSystemListUpdated;
 
 		/// <summary>
@@ -664,7 +667,7 @@ namespace SIL.FieldWorks.FwCoreDlgs
 			{
 				uowHelper = new NonUndoableUnitOfWorkHelper(Cache.ActionHandlerAccessor);
 			}
-			// Listeners refresh every window, so notify once, after the unit of work has closed.
+			// Listeners refresh every window, so at most one of the two events is raised.
 			var needsRefresh = false;
 			var listChanged = false;
 
@@ -773,12 +776,14 @@ namespace SIL.FieldWorks.FwCoreDlgs
 			finally
 			{
 				listChanged = CurrentWsListChanged;
-				if (uowHelper != null)
-					uowHelper.Dispose();
+				// A view still showing a deleted writing system cannot draw it, so views refresh
+				// before closing the unit of work sends them the changed data.
 				if (listChanged)
 				{
 					WritingSystemListUpdated?.Invoke(this, EventArgs.Empty);
 				}
+				if (uowHelper != null)
+					uowHelper.Dispose();
 			}
 			if (needsRefresh && !listChanged)
 			{
