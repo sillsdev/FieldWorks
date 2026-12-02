@@ -372,6 +372,7 @@ namespace SIL.FieldWorks.Common.FwAvalonia.Detail
 			private readonly Func<DetailRichTextValue> _text;
 			private readonly bool _editable;
 			private bool _refocusAfterGesture;
+			private Func<bool> _endDismissWatch;
 
 			public ParagraphSelection(DetailField field, int index, TextBox box, Func<DetailRichTextValue> text,
 				bool editable)
@@ -405,13 +406,20 @@ namespace SIL.FieldWorks.Common.FwAvalonia.Detail
 				return true;
 			}
 
-			public void BeginMenuGesture() => _refocusAfterGesture = _box.IsFocused;
+			public void BeginMenuGesture()
+			{
+				_endDismissWatch?.Invoke();
+				_refocusAfterGesture = _box.IsFocused;
+				_endDismissWatch = DetailMenuFlyout.WatchForDismissingPress(_box);
+			}
 
 			// Focus returns to the paragraph unless a re-show replaced it while the menu was
-			// open.
+			// open, or the click that closed the menu focused another control.
 			public void EndMenuGesture()
 			{
-				if (_refocusAfterGesture && _box.GetVisualRoot() != null)
+				var focusedElsewhere = _endDismissWatch?.Invoke() ?? false;
+				_endDismissWatch = null;
+				if (_refocusAfterGesture && !focusedElsewhere && _box.GetVisualRoot() != null)
 					_box.Focus();
 				_refocusAfterGesture = false;
 			}

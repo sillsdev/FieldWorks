@@ -4,6 +4,7 @@
 
 using System.Collections.Generic;
 using System.Linq;
+using Avalonia;
 using Avalonia.Automation;
 using Avalonia.Controls;
 using Avalonia.Headless;
@@ -924,6 +925,54 @@ namespace FwAvaloniaTests.Detail
 			Dispatcher.UIThread.RunJobs();
 
 			Assert.That(elsewhere.IsFocused, Is.True, "nothing moved focus, so nothing restores it");
+		}
+
+		/// <summary>
+		/// The click that closes an item's menu reaches the control under it first. The
+		/// focus it gave that control stays: the gesture's end does not pull it back.
+		/// </summary>
+		[AvaloniaTest]
+		public void AMenuGesture_EndedByAClickOnAnotherControl_LeavesFocusThere()
+		{
+			var shown = new List<MenuFlyout>();
+			// The host's answer to a request, as RecordEditView gives it.
+			var row = new FwReferenceVectorField(Row(), "PhoneEnv", new FakeTextEditing(), null, null, r =>
+			{
+				r.BeginMenuGesture();
+				var menu = DetailMenuFlyout.Show(new[] { new DetailMenuItem("Insert") }, r.AnchorControl,
+					r.OpenAtPointer);
+				menu.Closed += (s, e) => r.EndMenuGesture();
+				shown.Add(menu);
+			});
+			var elsewhere = new TextBox();
+			var window = new Window
+			{
+				Content = new StackPanel { Children = { row, elsewhere } },
+				Width = 800,
+				Height = 600
+			};
+			window.Show();
+			Dispatcher.UIThread.RunJobs();
+			var editor = Editor(row, "e1");
+			ClickAt(window, editor, new Point(4, 4), MouseButton.Right);
+			Assert.That(shown.Single().IsOpen, Is.True, "precondition: the item's menu is open");
+
+			// Near the far end, clear of the menu dropped from the item.
+			ClickAt(window, elsewhere, new Point(elsewhere.Bounds.Width - 6, 4), MouseButton.Left);
+
+			Assert.That(shown.Single().IsOpen, Is.False, "the click dismissed the menu");
+			Assert.That(elsewhere.IsFocused, Is.True, "and the focus it gave stayed there");
+			Assert.That(editor.IsFocused, Is.False);
+		}
+
+		private static void ClickAt(Window window, Control control, Point at, MouseButton button)
+		{
+			var point = control.TranslatePoint(at, window);
+			Assert.That(point, Is.Not.Null, "the click target must be attached and laid out");
+			window.MouseMove(point.Value);
+			window.MouseDown(point.Value, button);
+			window.MouseUp(point.Value, button);
+			Dispatcher.UIThread.RunJobs();
 		}
 	}
 }

@@ -1377,6 +1377,7 @@ namespace SIL.FieldWorks.Common.FwAvalonia.Detail
 		// the menu itself takes it; the gesture's end returns focus when that happened.
 		private bool _menuGestureActive;
 		private bool _refocusAfterGesture;
+		private Func<bool> _endDismissWatch;
 		// How many item menus are open; the current item stays highlighted while one is.
 		private int _itemMenusOpen;
 		// Teardown for the per-item select/Remove handlers, the add picker's subscriptions, the
@@ -1948,20 +1949,24 @@ namespace SIL.FieldWorks.Common.FwAvalonia.Detail
 		{
 			_menuGestureActive = true;
 			_refocusAfterGesture = HasTextEditor && _currentEditor.IsFocused;
+			_endDismissWatch?.Invoke();
+			_endDismissWatch = DetailMenuFlyout.WatchForDismissingPress(HasTextEditor ? _currentEditor : null);
 			PaintSelection();
 		}
 
 		/// <summary>
 		/// Ends the menu gesture; focus returns to the editor when the menu took it, it held
-		/// focus when the gesture began, or a command wrote to it. A click elsewhere that
-		/// dismissed the menu still lands after this, so the control it lands on can take focus.
+		/// focus when the gesture began, or a command wrote to it. A click that dismissed the
+		/// menu and focused another control keeps that focus.
 		/// </summary>
 		public void EndMenuGesture()
 		{
 			if (!_menuGestureActive)
 				return;
 			_menuGestureActive = false;
-			var refocus = _refocusAfterGesture;
+			var focusedElsewhere = _endDismissWatch?.Invoke() ?? false;
+			_endDismissWatch = null;
+			var refocus = _refocusAfterGesture && !focusedElsewhere;
 			_refocusAfterGesture = false;
 			if (refocus && HasTextEditor)
 				_currentEditor.Focus();

@@ -8,6 +8,7 @@ using System.Linq;
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Controls.Presenters;
+using Avalonia.Controls.Primitives;
 using Avalonia.Controls.Primitives.PopupPositioning;
 using Avalonia.Input;
 using Avalonia.Interactivity;
@@ -139,6 +140,38 @@ namespace SIL.FieldWorks.Common.FwAvalonia.Detail
 				handledEventsToo: true);
 			return () => surface.RemoveHandler(InputElement.PointerPressedEvent, rightPress);
 		}
+
+		/// <summary>
+		/// Watches the editor's window, while a menu is open, for the press that dismisses it:
+		/// one outside every popup. That press reaches its control before the menu closes.
+		/// </summary>
+		/// <param name="editor">The editor the menu's gesture returns focus to.</param>
+		/// <returns>Called as the menu closes: stops the watch, and is true when such a press
+		/// put focus on another control in the window.</returns>
+		internal static Func<bool> WatchForDismissingPress(Control editor)
+		{
+			var topLevel = editor == null ? null : TopLevel.GetTopLevel(editor);
+			if (topLevel == null)
+				return () => false;
+			var pressedOutside = false;
+			EventHandler<PointerPressedEventArgs> press = (s, e) =>
+			{
+				if (!(e.Source is Visual source && InPopup(source)))
+					pressedOutside = true;
+			};
+			topLevel.AddHandler(InputElement.PointerPressedEvent, press, RoutingStrategies.Tunnel,
+				handledEventsToo: true);
+			return () =>
+			{
+				topLevel.RemoveHandler(InputElement.PointerPressedEvent, press);
+				return pressedOutside && topLevel.FocusManager?.GetFocusedElement() is Visual focused
+					&& TopLevel.GetTopLevel(focused) == topLevel && !InPopup(focused)
+					&& !focused.GetSelfAndVisualAncestors().Contains(editor);
+			};
+		}
+
+		private static bool InPopup(Visual visual)
+			=> visual.GetSelfAndVisualAncestors().OfType<IPopupHost>().Any();
 
 		// The anchor arrives as the target's bounds in top-level coordinates; the
 		// positioner mirrors left and right itself for a right-to-left target.

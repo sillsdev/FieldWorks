@@ -25,9 +25,9 @@ namespace FwAvaloniaTests.Detail
 	/// bottom-left corner of any other target; a right-click opens at the pointer. The click
 	/// that dismisses a menu still lands, so it moves focus to the field the user clicked.
 	///
-	/// Every row here is a real <see cref="DataTree"/> row. A bridged row's menu is shown
-	/// the way the host shows it, through <see cref="DetailMenuFlyout.Show"/>; an unbound
-	/// row shows its own local menu.
+	/// Every row here is a real <see cref="DataTree"/> row. A bridged row's or a paragraph's
+	/// menu is shown the way the host shows it: through <see cref="DetailMenuFlyout.Show"/>,
+	/// inside the request's menu gesture. An unbound row shows its own local menu.
 	/// </summary>
 	[TestFixture]
 	public class KeyboardMenuPlacementTests
@@ -55,14 +55,32 @@ namespace FwAvaloniaTests.Detail
 			return field;
 		}
 
-		// The host's own answer to a request: DetailMenuFlyout.Show over the request's anchor.
+		// A structured-text row of one single-run paragraph, so its editor box is always
+		// shown. Its menu requests carry the paragraph, which returns focus as a menu closes.
+		private static DetailField Paragraph(string id, string text)
+			=> new DetailField(id, id, id, null, DetailFieldKind.StructuredText,
+				EditorClassification.Known, id, null, HostRouting.Inherit, null, null, null,
+				isEditable: true, objectHvo: 1234,
+				paragraphs: new List<DetailParagraph>
+				{
+					new DetailParagraph(DetailRichTextEditAlgorithms.FromRuns(text,
+						new[] { new DetailTextRun(text, "en") }))
+				});
+
+		// The host's own answer to a request, as RecordEditView gives it: the menu gesture
+		// begins, DetailMenuFlyout.Show drops the menu over the anchor, and closing ends it.
 		private static (Window window, DataTree view, List<MenuFlyout> shown) Show(
 			params DetailField[] fields)
 		{
 			var shown = new List<MenuFlyout>();
 			var model = new DetailModel("LexEntry", "Normal", fields.ToList(), new List<ViewDiagnostic>());
-			var view = new DataTree(model, null, null, null, null,
-				r => shown.Add(DetailMenuFlyout.Show(HostItems, r.AnchorControl, r.OpenAtPointer)));
+			var view = new DataTree(model, null, null, null, null, r =>
+			{
+				r.BeginMenuGesture();
+				var menu = DetailMenuFlyout.Show(HostItems, r.AnchorControl, r.OpenAtPointer);
+				menu.Closed += (s, e) => r.EndMenuGesture();
+				shown.Add(menu);
+			});
 			var window = new Window { Content = view, Width = 480, Height = 400 };
 			window.Show();
 			Dispatcher.UIThread.RunJobs();
@@ -98,6 +116,17 @@ namespace FwAvaloniaTests.Detail
 			Assert.That(point, Is.Not.Null, "the click target must be attached and laid out");
 			window.MouseDown(point.Value, MouseButton.Left);
 			window.MouseUp(point.Value, MouseButton.Left);
+			Dispatcher.UIThread.RunJobs();
+		}
+
+		// Clicks near the control's right end, clear of a menu dropped from the row above.
+		private static void ClickFarEnd(Window window, Control control, MouseButton button)
+		{
+			var point = control.TranslatePoint(new Point(control.Bounds.Width - 6, 4), window);
+			Assert.That(point, Is.Not.Null, "the click target must be attached and laid out");
+			window.MouseMove(point.Value);
+			window.MouseDown(point.Value, button);
+			window.MouseUp(point.Value, button);
 			Dispatcher.UIThread.RunJobs();
 		}
 
@@ -162,6 +191,78 @@ namespace FwAvaloniaTests.Detail
 			Assert.That(second.IsOpen, Is.True);
 			Assert.That(second.Target, Is.SameAs(gloss), "the menu opens on the clicked field");
 			Assert.That(first.IsOpen, Is.False);
+		}
+
+		/// <summary>
+		/// A paragraph's menu hands focus back to the paragraph as it closes. The click on
+		/// another field that closed it reaches that field first, and its focus stays there.
+		/// </summary>
+		[AvaloniaTest]
+		public void ContextMenuKey_AfterClickingAnotherFieldWhileAParagraphMenuIsOpen_OpensOnTheClickedField()
+		{
+			var (window, view, shown) = Show(Paragraph("Description", "A short sentence."),
+				Row("Title", bridged: true));
+			var description = Box(view, 0);
+			var title = Box(view, 1);
+			LeftClick(window, description);
+			PressContextMenuKey(window);
+			var first = shown.Single();
+			Assert.That(first.Target, Is.SameAs(description), "precondition: the menu opened on Description");
+
+			ClickFarEnd(window, title, MouseButton.Left);
+
+			Assert.That(first.IsOpen, Is.False, "the click dismissed the menu");
+			Assert.That(title.IsFocused, Is.True, "and the focus it gave Title stayed");
+
+			PressContextMenuKey(window);
+			Assert.That(shown.Last().Target, Is.SameAs(title), "the menu opens on the clicked field");
+		}
+
+		[AvaloniaTest]
+		public void RightClick_OnAnotherFieldWhileAParagraphMenuIsOpen_LeavesFocusThere()
+		{
+			var (window, view, shown) = Show(Paragraph("Description", "A short sentence."),
+				Row("Title", bridged: true));
+			var description = Box(view, 0);
+			var title = Box(view, 1);
+			LeftClick(window, description);
+			PressContextMenuKey(window);
+			var first = shown.Single();
+
+			ClickFarEnd(window, title, MouseButton.Right);
+
+			Assert.That(first.IsOpen, Is.False, "the right-click dismissed the paragraph's menu");
+			var second = shown.Last();
+			Assert.That(second, Is.Not.SameAs(first));
+			Assert.That(second.IsOpen, Is.True, "and opened Title's");
+			Assert.That(second.Target, Is.SameAs(title));
+			second.Hide();
+			Dispatcher.UIThread.RunJobs();
+			Assert.That(title.IsFocused, Is.True, "focus never went back to Description");
+		}
+
+		/// <summary>
+		/// Only a click keeps focus away from the paragraph: a menu closed by Escape or a
+		/// command returns focus to it, wherever focus went while the menu was open.
+		/// </summary>
+		[AvaloniaTest]
+		public void AParagraphMenuClosedWithoutAClick_ReturnsFocusToTheParagraph()
+		{
+			var (window, view, shown) = Show(Paragraph("Description", "A short sentence."),
+				Row("Title", bridged: true));
+			var description = Box(view, 0);
+			var title = Box(view, 1);
+			LeftClick(window, description);
+			PressContextMenuKey(window);
+			var menu = shown.Single();
+			// Focus leaves the paragraph without a click, as when the open menu takes it.
+			title.Focus();
+			Dispatcher.UIThread.RunJobs();
+
+			menu.Hide();
+			Dispatcher.UIThread.RunJobs();
+
+			Assert.That(description.IsFocused, Is.True);
 		}
 
 		[AvaloniaTest]
