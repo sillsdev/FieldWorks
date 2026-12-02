@@ -7,6 +7,7 @@ using System.Collections.Generic;
 using SIL.FieldWorks.Common.Controls;
 using SIL.FieldWorks.Common.DetailRules;
 using SIL.FieldWorks.Common.FwAvalonia.Detail;
+using SIL.FieldWorks.Common.FwAvalonia.ViewDefinition;
 using SIL.FieldWorks.FdoUi;
 using SIL.LCModel;
 using SIL.LCModel.Core.Cellar;
@@ -17,15 +18,16 @@ using XCore;
 namespace SIL.FieldWorks.XWorks
 {
 	/// <summary>
-	/// The reference-vector row menus of the Avalonia detail view: the per-item menu of the
-	/// clicked item, answered natively by <see cref="ReferenceItemMenuAuthority"/> from the row,
-	/// the item and the item's object UI, and the Move Left / Move Right commands, which act on
-	/// the row's current item through the detail edit context.
+	/// The reference row menus of the Avalonia detail view: the per-item menu of a vector
+	/// row's clicked item or a chooser row's value, answered natively by <see
+	/// cref="ReferenceItemMenuAuthority"/> from the row, the item and the item's object UI, and
+	/// the Move Left / Move Right commands, which act on the row's current item through the
+	/// detail edit context.
 	/// </summary>
 	public partial class RecordEditView : IReferenceItemMenuHost
 	{
 		/// <summary>
-		/// Shows the per-item menu of a reference-vector row, or for a Ctrl+click runs its
+		/// Shows the per-item menu of a reference row, or for a Ctrl+click runs its
 		/// default jump command. Never throws: failures are logged.
 		/// </summary>
 		internal void OnDetailItemMenuRequested(DetailMenuRequest request)
@@ -152,8 +154,9 @@ namespace SIL.FieldWorks.XWorks
 		}
 
 		/// <summary>
-		/// The object UI of the request's selected item, wired to this view's mediator and
-		/// property table; null when the row's object, field, or item cannot be resolved.
+		/// The object UI of the request's selected item, or of the row's own object for a
+		/// chooser row whose menu is that object's, wired to this view's mediator and property
+		/// table; null when the row's object, field, or item cannot be resolved.
 		/// </summary>
 		internal CmObjectUi ResolveItemUi(DetailMenuRequest request)
 			=> ResolveItemUi(request, out _, out _);
@@ -164,20 +167,27 @@ namespace SIL.FieldWorks.XWorks
 			rowObject = null;
 			item = null;
 			var field = request?.Field;
-			if (field == null || string.IsNullOrEmpty(request.SelectedItemKey)
+			var onRowObject = field?.ValueMenu == ChooserValueMenu.RowObject;
+			if (field == null || (!onRowObject && string.IsNullOrEmpty(request.SelectedItemKey))
 				|| !Cache.ServiceLocator.ObjectRepository.TryGetObject(field.ObjectHvo, out var rootObj))
 			{
 				return null;
 			}
 			var mdc = (IFwMetaDataCacheManaged)Cache.MetaDataCacheAccessor;
 			var flid = mdc.GetFieldId2(rootObj.ClassID, field.Field, true);
-			var targetHvo = ResolveVectorItem(rootObj, flid, request.SelectedItemKey);
+			if (flid == 0)
+				return null;
+			var mdcType = (CellarPropertyType)mdc.GetFieldType(flid);
+			// A row whose value is drawn as text of its own object acts on that object.
+			var targetHvo = onRowObject ? rootObj.Hvo
+				: mdcType == CellarPropertyType.ReferenceAtomic
+					? ResolveAtomicItem(rootObj, flid, request.SelectedItemKey)
+					: ResolveVectorItem(rootObj, flid, request.SelectedItemKey);
 			if (targetHvo == 0)
 				return null;
 			// MakeUi gives a collection the base UI, which names the generic menu, and that
 			// drops every command for an environment. Only the collection UI names the
 			// environments menu.
-			var mdcType = (CellarPropertyType)mdc.GetFieldType(flid);
 			var ui = mdcType == CellarPropertyType.ReferenceCollection
 				? new ReferenceCollectionUi(Cache, rootObj, flid, targetHvo)
 				: ReferenceBaseUi.MakeUi(Cache, rootObj, flid, targetHvo);
@@ -188,6 +198,18 @@ namespace SIL.FieldWorks.XWorks
 			rowObject = rootObj;
 			item = Cache.ServiceLocator.ObjectRepository.GetObject(targetHvo);
 			return ui;
+		}
+
+		// The atomic reference's target when the row's option key names it; 0 when the
+		// reference is empty or now holds another object.
+		private int ResolveAtomicItem(ICmObject rootObj, int flid, string key)
+		{
+			var hvo = Cache.DomainDataByFlid.get_ObjectProp(rootObj.Hvo, flid);
+			return hvo != 0
+				&& Cache.ServiceLocator.ObjectRepository.TryGetObject(hvo, out var target)
+				&& string.Equals(target.Guid.ToString(), key, StringComparison.Ordinal)
+				? hvo
+				: 0;
 		}
 
 		// The vector item a row's option key names: the item itself, or for a back-reference

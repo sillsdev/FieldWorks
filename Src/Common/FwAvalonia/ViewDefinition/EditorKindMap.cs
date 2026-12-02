@@ -59,6 +59,24 @@ namespace SIL.FieldWorks.Common.FwAvalonia.ViewDefinition
 		Other
 	}
 
+	/// <summary>What a right-click or the context-menu key on a chooser row's value
+	/// opens.</summary>
+	public enum ChooserValueMenu
+	{
+		/// <summary>The reference-choices menu of the chosen item; nothing when the row is
+		/// empty.</summary>
+		ChosenItem,
+
+		/// <summary>
+		/// The reference-choices menu of the row's own object, whether or not the row has a
+		/// value: the value is drawn as text of that object, so the object is what is clicked.
+		/// </summary>
+		RowObject,
+
+		/// <summary>The row's picker, as a left click opens it: the row is a combo box.</summary>
+		Picker
+	}
+
 	/// <summary>
 	/// Classifies a legacy editor string the same way <c>SliceFactory.Create</c> does: a fixed set of
 	/// known statically-resolved editors, the dynamically loaded constructs, the obsolete ones, a
@@ -245,6 +263,29 @@ namespace SIL.FieldWorks.Common.FwAvalonia.ViewDefinition
 					return DetailEditorCategory.MsaChooser;
 				default:
 					return DetailEditorCategory.Other;
+			}
+		}
+
+		/// <summary>
+		/// What the value of a chooser row with this editor opens on a right-click. A combo box
+		/// opens its picker on a press of any mouse button. The possibility and morph-type
+		/// editors draw the value as text of the row's own object, so their menu is that
+		/// object's. Every other atomic reference editor shows the chosen item itself.
+		/// </summary>
+		public static ChooserValueMenu ChooserValueMenuOf(string rawEditor)
+		{
+			switch (rawEditor?.ToLowerInvariant())
+			{
+				case "msareferencecombobox":
+				case "atomicreferencepos":
+				case "atomicreferenceposdisabled":
+				case "referencecombobox":
+					return ChooserValueMenu.Picker;
+				case "possatomicreference":
+				case MorphTypeAtomicReferenceEditor:
+					return ChooserValueMenu.RowObject;
+				default:
+					return ChooserValueMenu.ChosenItem;
 			}
 		}
 	}

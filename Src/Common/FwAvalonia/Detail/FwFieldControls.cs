@@ -17,6 +17,7 @@ using Avalonia.Media;
 using Avalonia.VisualTree;
 using SIL.FieldWorks.Common.FwAvalonia;
 using SIL.FieldWorks.Common.FwAvalonia.Seams;
+using SIL.FieldWorks.Common.FwAvalonia.ViewDefinition;
 
 namespace SIL.FieldWorks.Common.FwAvalonia.Detail
 {
@@ -1109,6 +1110,8 @@ namespace SIL.FieldWorks.Common.FwAvalonia.Detail
 	/// <see cref="DetailChooserLink"/>), a hover-revealed CONFIGURE gear sits after the value and
 	/// directly dispatches the host jump (<see cref="DetailGearChrome"/>) -- it never opens the
 	/// options. Rows without a resolvable list editor draw no gear.
+	/// A right-click or the context-menu key opens what <see cref="DetailField.ValueMenu"/>
+	/// names: the picker on a combo row, else the host's item menu for the row.
 	/// </summary>
 	public sealed class FwChooserField : Button, IHoverAffordanceProvider, IDisposable
 	{
@@ -1122,12 +1125,15 @@ namespace SIL.FieldWorks.Common.FwAvalonia.Detail
 
 		/// <param name="gestureCompleted">Raised after a pick that actually staged, so the host
 		/// commits it as one undoable step. Null for a read-only row.</param>
+		/// <param name="menuRequested">The host bridge that shows the chosen item's menu on a
+		/// reference row; null shows none.</param>
 		public FwChooserField(
 			DetailField field,
 			string automationId,
 			IDetailEditContext editContext,
 			Action<DetailLinkRequest> linkRequested = null,
-			Action gestureCompleted = null)
+			Action gestureCompleted = null,
+			Action<DetailMenuRequest> menuRequested = null)
 		{
 			_selectedKey = field.SelectedOptionKey;
 			Padding = FwAvaloniaDensity.EditorPadding;
@@ -1168,6 +1174,11 @@ namespace SIL.FieldWorks.Common.FwAvalonia.Detail
 			// The gear (and only the gear) hides until hover; the button itself is a hover source.
 			// The detail view widens the hover surface to the whole row (label included).
 			HoverReveal.Attach(new Control[] { this }, HoverAffordances);
+
+			if (field.ValueMenu == ChooserValueMenu.Picker)
+				WirePickerOnContextRequest();
+			else if (menuRequested != null)
+				WireValueMenu(field, menuRequested);
 
 			if (editContext == null || !field.IsEditable)
 				return;
@@ -1214,6 +1225,86 @@ namespace SIL.FieldWorks.Common.FwAvalonia.Detail
 				picker.Dismissed -= dismissed;
 				Flyout = null;
 			});
+		}
+
+		// A combo row: the context-menu gesture opens the picker, as a left click does. A
+		// read-only row has no picker and shows nothing.
+		private void WirePickerOnContextRequest()
+		{
+			EventHandler<ContextRequestedEventArgs> openPicker = (s, e) =>
+			{
+				if (Flyout == null)
+					return;
+				Flyout.ShowAt(this);
+				e.Handled = true;
+			};
+			AddHandler(ContextRequestedEvent, openPicker);
+			_teardown.Add(() => RemoveHandler(ContextRequestedEvent, openPicker));
+		}
+
+		// A reference row: the context-menu gesture opens the item menu, and a Ctrl+click runs
+		// its default jump instead of opening the picker. A row whose menu is the chosen
+		// item's does neither while it is empty.
+		private void WireValueMenu(DetailField field, Action<DetailMenuRequest> menuRequested)
+		{
+			var chosen = new ChosenItem(this);
+			Func<bool> hasMenu = () => field.ValueMenu == ChooserValueMenu.RowObject
+				|| !string.IsNullOrEmpty(_selectedKey);
+			EventHandler<ContextRequestedEventArgs> itemMenu = (s, e) =>
+			{
+				if (!hasMenu())
+					return;
+				menuRequested(DetailMenuRequest.FromContextRequested(this, e, field,
+					DetailMenuKind.ItemMenu, chosen));
+				e.Handled = true;
+			};
+			// Tunnel, so the press is taken before the button's own handling starts a click.
+			EventHandler<PointerPressedEventArgs> press = (s, e) =>
+			{
+				var button = e.GetCurrentPoint(this).Properties;
+				// A right press takes focus, so the context-menu key afterwards opens this menu.
+				if (button.IsRightButtonPressed)
+				{
+					if (!IsFocused)
+						Focus(NavigationMethod.Pointer);
+					return;
+				}
+				if (!hasMenu() || IsOnGear(e.Source) || !button.IsLeftButtonPressed
+					|| !e.KeyModifiers.HasFlag(KeyModifiers.Control))
+				{
+					return;
+				}
+				menuRequested(DetailMenuRequest.FromDefaultActivation(this, field, chosen));
+				e.Handled = true;
+			};
+			AddHandler(ContextRequestedEvent, itemMenu);
+			AddHandler(PointerPressedEvent, press, RoutingStrategies.Tunnel);
+			_teardown.Add(() =>
+			{
+				RemoveHandler(ContextRequestedEvent, itemMenu);
+				RemoveHandler(PointerPressedEvent, press);
+			});
+		}
+
+		private bool IsOnGear(object source)
+			=> _gear != null && source is Visual visual
+				&& (ReferenceEquals(visual, _gear) || _gear.IsVisualAncestorOf(visual));
+
+		// The chosen item as a menu request carries it. The row's Items are a vector's, so a
+		// chooser's item has no index there.
+		private sealed class ChosenItem : IDetailItemSelection
+		{
+			private readonly FwChooserField _chooser;
+
+			public ChosenItem(FwChooserField chooser)
+			{
+				_chooser = chooser;
+			}
+
+			public string SelectedItemKey
+				=> string.IsNullOrEmpty(_chooser._selectedKey) ? null : _chooser._selectedKey;
+
+			public int SelectedItemIndex => -1;
 		}
 
 		// Only the empty row fills its cell; once it has text, the text is the target.
