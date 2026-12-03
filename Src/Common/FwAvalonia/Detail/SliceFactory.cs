@@ -142,7 +142,7 @@ namespace SIL.FieldWorks.Common.FwAvalonia.Detail
 					// Commits on the pick, for the same reason the toggle below does.
 					return new FwChooserField(field, automationId, context.EditContext,
 						context.LinkRequested,
-						context.EditContext == null ? null : context.Save);
+						context.EditContext == null ? null : context.Save, context.MenuRequested);
 				case DetailFieldKind.Boolean:
 					// A toggle is a DISCRETE gesture, like a vector add/remove: legacy writes it
 					// immediately. Staging only leaves Ctrl+Z nothing to undo until focus moves.

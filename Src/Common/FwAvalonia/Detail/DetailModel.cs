@@ -1714,6 +1714,10 @@ namespace SIL.FieldWorks.Common.FwAvalonia.Detail
 		/// </summary>
 		public bool IsNormalWeight { get; set; }
 
+		/// <summary>What a chooser row's value opens on a right-click or the context-menu
+		/// key.</summary>
+		public ChooserValueMenu ValueMenu { get; set; }
+
 		/// <summary>Legacy slice menu id (layout `menu=`) for right-click on the row/label (13.x).</summary>
 		public string MenuId { get; }
 
@@ -2008,8 +2012,9 @@ namespace SIL.FieldWorks.Common.FwAvalonia.Detail
 		Hotlinks,
 
 		/// <summary>
-		/// The per-item menu of a reference-vector row, opened on one of its items; the request's
-		/// selected item is the item under the pointer.
+		/// The per-item menu of a reference row, opened on one of a vector row's items or on a
+		/// chooser row's value; the request's selected item is the vector item or the chosen
+		/// item.
 		/// </summary>
 		ItemMenu
 	}
