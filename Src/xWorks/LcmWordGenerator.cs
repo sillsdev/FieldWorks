@@ -47,7 +47,7 @@ namespace SIL.FieldWorks.XWorks
 		private const string Word2010Namespace = "http://schemas.microsoft.com/office/word/2010/wordml";
 
 		private ReadOnlyPropertyTable _propertyTable;
-		public static bool IsBidi { get; private set; }
+		public static bool IsBidi { get; internal set; }
 		private static MasterDocFragment MasterFragment { get; set; }
 
 		public LcmWordGenerator(LcmCache cache)
