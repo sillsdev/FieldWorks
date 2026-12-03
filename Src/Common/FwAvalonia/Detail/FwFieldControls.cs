@@ -1111,15 +1111,16 @@ namespace SIL.FieldWorks.Common.FwAvalonia.Detail
 	/// directly dispatches the host jump (<see cref="DetailGearChrome"/>) -- it never opens the
 	/// options. Rows without a resolvable list editor draw no gear.
 	/// A right-click or the context-menu key opens what <see cref="DetailField.ValueMenu"/>
-	/// names: the picker on a combo row, else the host's item menu for the row.
+	/// names: the picker on a combo row, else the host's item menu for the row. A right press
+	/// focuses the chooser, so the context-menu key afterwards opens on this row.
 	/// </summary>
 	public sealed class FwChooserField : Button, IHoverAffordanceProvider, IDisposable
 	{
 		private string _selectedKey;
 		private readonly TextBlock _valueText;
 		private readonly Button _gear;
-		// Teardown for the gear click and picker subscriptions so a recycled chooser cell releases the
-		// closures it wired and drops its option flyout. Empty for read-only rows.
+		// Teardown for the input and picker subscriptions so a recycled chooser cell releases the
+		// closures it wired and drops its option flyout.
 		private readonly List<Action> _teardown = new List<Action>();
 		private bool _disposed;
 
@@ -1175,6 +1176,7 @@ namespace SIL.FieldWorks.Common.FwAvalonia.Detail
 			// The detail view widens the hover surface to the whole row (label included).
 			HoverReveal.Attach(new Control[] { this }, HoverAffordances);
 
+			WireFocusOnRightPress();
 			if (field.ValueMenu == ChooserValueMenu.Picker)
 				WirePickerOnContextRequest();
 			else if (menuRequested != null)
@@ -1227,6 +1229,19 @@ namespace SIL.FieldWorks.Common.FwAvalonia.Detail
 			});
 		}
 
+		// A right press focuses the chooser, so a menu or picker it opens hands focus back to
+		// this row when closed by Esc or by a click that focuses nothing.
+		private void WireFocusOnRightPress()
+		{
+			EventHandler<PointerPressedEventArgs> rightPress = (s, e) =>
+			{
+				if (e.GetCurrentPoint(this).Properties.IsRightButtonPressed && !IsFocused)
+					Focus(NavigationMethod.Pointer);
+			};
+			AddHandler(PointerPressedEvent, rightPress, RoutingStrategies.Tunnel);
+			_teardown.Add(() => RemoveHandler(PointerPressedEvent, rightPress));
+		}
+
 		// A combo row: the context-menu gesture opens the picker, as a left click does. A
 		// read-only row has no picker and shows nothing.
 		private void WirePickerOnContextRequest()
@@ -1259,17 +1274,10 @@ namespace SIL.FieldWorks.Common.FwAvalonia.Detail
 				e.Handled = true;
 			};
 			// Tunnel, so the press is taken before the button's own handling starts a click.
-			EventHandler<PointerPressedEventArgs> press = (s, e) =>
+			EventHandler<PointerPressedEventArgs> ctrlClick = (s, e) =>
 			{
-				var button = e.GetCurrentPoint(this).Properties;
-				// A right press takes focus, so the context-menu key afterwards opens this menu.
-				if (button.IsRightButtonPressed)
-				{
-					if (!IsFocused)
-						Focus(NavigationMethod.Pointer);
-					return;
-				}
-				if (!hasMenu() || IsOnGear(e.Source) || !button.IsLeftButtonPressed
+				if (!hasMenu() || IsOnGear(e.Source)
+					|| !e.GetCurrentPoint(this).Properties.IsLeftButtonPressed
 					|| !e.KeyModifiers.HasFlag(KeyModifiers.Control))
 				{
 					return;
@@ -1278,11 +1286,11 @@ namespace SIL.FieldWorks.Common.FwAvalonia.Detail
 				e.Handled = true;
 			};
 			AddHandler(ContextRequestedEvent, itemMenu);
-			AddHandler(PointerPressedEvent, press, RoutingStrategies.Tunnel);
+			AddHandler(PointerPressedEvent, ctrlClick, RoutingStrategies.Tunnel);
 			_teardown.Add(() =>
 			{
 				RemoveHandler(ContextRequestedEvent, itemMenu);
-				RemoveHandler(PointerPressedEvent, press);
+				RemoveHandler(PointerPressedEvent, ctrlClick);
 			});
 		}
 
@@ -1318,8 +1326,8 @@ namespace SIL.FieldWorks.Common.FwAvalonia.Detail
 		public int AttachedHandlerCount => _teardown.Count;
 
 		/// <summary>
-		/// Detaches the picker subscriptions and drops the option flyout so a recycled chooser cell does
-		/// not retain its closures. Idempotent; a no-op for read-only chooser rows (none wired).
+		/// Detaches the input and picker subscriptions and drops the option flyout so a recycled
+		/// chooser cell does not retain its closures. Idempotent.
 		/// </summary>
 		public void Dispose()
 		{

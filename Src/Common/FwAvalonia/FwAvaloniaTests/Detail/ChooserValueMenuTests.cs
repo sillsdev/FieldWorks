@@ -144,31 +144,38 @@ namespace FwAvaloniaTests.Detail
 			Assert.That(ReferenceEquals(requests[0].AnchorControl, chooser), Is.True);
 		}
 
-		[AvaloniaTest]
-		public void RightClickingAReferenceRow_TakesFocus_SoTheContextMenuKeyThenOpensItsMenu()
+		// The chooser below a text field that holds focus. The host answers a request with its
+		// menu over the request's anchor.
+		private static (Window Window, FwChooserField Chooser) ShowBelowAFocusedTextField(
+			DetailField chooserField, List<DetailMenuRequest> requests, List<MenuFlyout> menus)
 		{
 			var text = new DetailField("Gloss", "Gloss", "Gloss", null, DetailFieldKind.Text,
 				EditorClassification.Known, "Gloss", null, HostRouting.Inherit,
 				new List<DetailWsValue> { new DetailWsValue("vern", "value") }, null, null,
 				objectHvo: 1234);
-			var status = Chooser(ChooserValueMenu.RowObject);
-			var requests = new List<DetailMenuRequest>();
-			var menus = new List<MenuFlyout>();
-			var model = new DetailModel("LexSense", "Normal", new List<DetailField> { text, status },
+			var model = new DetailModel("LexSense", "Normal", new List<DetailField> { text, chooserField },
 				new List<ViewDiagnostic>());
-			// The host's own answer to a request: its menu shown over the request's anchor.
 			var view = new DataTree(model, editContext: new FakeDetailEditContext(), menuRequested: r =>
 			{
 				requests.Add(r);
 				menus.Add(DetailMenuFlyout.Show(new List<DetailMenuItem> { new DetailMenuItem("Jump") },
 					r.AnchorControl, r.OpenAtPointer));
 			});
-			var window = new Window { Content = view, Width = 480, Height = 200 };
+			var window = new Window { Content = view, Width = 480, Height = 300 };
 			window.Show();
 			Dispatcher.UIThread.RunJobs();
-			var chooser = view.GetVisualDescendants().OfType<FwChooserField>().Single();
 			view.GetVisualDescendants().OfType<TextBox>().First().Focus();
 			Dispatcher.UIThread.RunJobs();
+			return (window, view.GetVisualDescendants().OfType<FwChooserField>().Single());
+		}
+
+		[AvaloniaTest]
+		public void RightClickingAReferenceRow_TakesFocus_SoTheContextMenuKeyThenOpensItsMenu()
+		{
+			var status = Chooser(ChooserValueMenu.RowObject);
+			var requests = new List<DetailMenuRequest>();
+			var menus = new List<MenuFlyout>();
+			var (window, chooser) = ShowBelowAFocusedTextField(status, requests, menus);
 
 			Click(window, chooser, MouseButton.Right);
 			Assert.That(menus.Single().IsOpen, Is.True, "precondition: the right-click opened the menu");
@@ -182,6 +189,28 @@ namespace FwAvaloniaTests.Detail
 			Assert.That(requests, Has.Count.EqualTo(2), "the key raised a second menu request");
 			Assert.That(requests[1].Field, Is.SameAs(status), "the key opens the chooser's menu");
 			Assert.That(requests[1].OpenAtPointer, Is.False);
+		}
+
+		[AvaloniaTest]
+		public void RightClickingAComboRow_TakesFocus_SoTheContextMenuKeyReopensItsPicker()
+		{
+			var requests = new List<DetailMenuRequest>();
+			var (window, chooser) = ShowBelowAFocusedTextField(Chooser(ChooserValueMenu.Picker), requests,
+				new List<MenuFlyout>());
+
+			Click(window, chooser, MouseButton.Right);
+			Assert.That(PickerIsOpen(chooser), Is.True, "precondition: the right-click opened the picker");
+			// A click on empty space below the rows closes the picker and focuses nothing.
+			var nothing = new Point(window.Width - 10, window.Height - 10);
+			window.MouseDown(nothing, MouseButton.Left);
+			window.MouseUp(nothing, MouseButton.Left);
+			Dispatcher.UIThread.RunJobs();
+			Assert.That(PickerIsOpen(chooser), Is.False, "precondition: the click closed the picker");
+
+			Assert.That(chooser.IsFocused, Is.True, "closing the picker leaves focus on the chooser");
+			PressContextMenuKey(window);
+			Assert.That(PickerIsOpen(chooser), Is.True, "the key reopens the picker");
+			Assert.That(requests, Is.Empty);
 		}
 
 		[AvaloniaTest]
