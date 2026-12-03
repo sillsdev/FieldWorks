@@ -133,6 +133,8 @@ namespace SIL.FieldWorks.Common.Framework.DetailControls
 		protected IPersistenceProvider m_persistenceProvider = null;
 		protected LcmStyleSheet m_styleSheet;
 		protected bool m_fShowAllFields = false;
+		// The property m_fShowAllFields follows; for an entry, Lexicon Edit's.
+		private string m_showHiddenFieldsProperty;
 		protected ToolTip m_tooltip; // used for slice tree nodes. All tooltips are cleared when we switch records!
 		protected LayoutStates m_layoutState = LayoutStates.klsNormal;
 		protected int m_dxpLastRightPaneWidth = -1;  // width of right pane (if any) the last time we did a layout.
@@ -1073,8 +1075,9 @@ namespace SIL.FieldWorks.Common.Framework.DetailControls
 				toolName = "lexiconEdit";
 			}
 			// Initialize our internal state with the state of the PropertyTable
-			m_fShowAllFields = m_propertyTable.GetBoolProperty("ShowHiddenFields-" + toolName, false, PropertyTable.SettingsGroup.LocalSettings);
-			m_propertyTable.SetPropertyPersistence("ShowHiddenFields-" + toolName, true, PropertyTable.SettingsGroup.LocalSettings);
+			m_showHiddenFieldsProperty = PropertyConstants.ShowHiddenFieldsSpecificPrefix + toolName;
+			m_fShowAllFields = m_propertyTable.GetBoolProperty(m_showHiddenFieldsProperty, false, PropertyTable.SettingsGroup.LocalSettings);
+			m_propertyTable.SetPropertyPersistence(m_showHiddenFieldsProperty, true, PropertyTable.SettingsGroup.LocalSettings);
 			m_propertyTable.SetDefault("ShowHiddenFields", m_fShowAllFields, PropertyTable.SettingsGroup.LocalSettings);
 			SetCurrentSlicePropertyNames();
 			m_currentSlicePartName = m_propertyTable.GetStringProperty(m_sPartNameProperty, null, PropertyTable.SettingsGroup.LocalSettings);
@@ -4323,15 +4326,22 @@ namespace SIL.FieldWorks.Common.Framework.DetailControls
 		public virtual bool OnDisplayShowHiddenFields(object commandObject, ref UIItemDisplayProperties display)
 		{
 			CheckDisposed();
+			// The View menu is the main window's: a tree in a pop-up tool window, which shares
+			// that window's property table, leaves the answer to a tree in the main window.
+			var mainWindow = m_propertyTable.GetWindow() as Form;
+			if (mainWindow == null || FindForm() != mainWindow)
+				return false;
 			bool fAllow = m_propertyTable.GetBoolProperty("AllowShowNormalFields", true);
 			display.Enabled = display.Visible = fAllow;
 
 			if (display.Enabled)
 			{
-				// The boolProperty of this menu item isn't the real one, so we control the checked status
-				// from here.  See the OnPropertyChanged method for how changes are handled.
+				// The boolProperty of this menu item isn't the real one, so we control the
+				// checked status from here. The view hosting this tree flips the real one.
 				string toolName = m_propertyTable.GetStringProperty("currentContentControl", null);
-				display.Checked = m_propertyTable.GetBoolProperty("ShowHiddenFields-" + toolName, false, PropertyTable.SettingsGroup.LocalSettings);
+				display.Checked = m_propertyTable.GetBoolProperty(
+					m_showHiddenFieldsProperty ?? PropertyConstants.ShowHiddenFieldsSpecificPrefix + toolName,
+					false, PropertyTable.SettingsGroup.LocalSettings);
 			}
 
 			return true; //we've handled this
@@ -4491,30 +4501,17 @@ namespace SIL.FieldWorks.Common.Framework.DetailControls
 		}
 
 		/// <summary>
-		/// Receives the broadcast message "PropertyChanged"
+		/// Shows or hides the hidden fields when the property this tree follows has changed.
 		/// </summary>
-		public void OnPropertyChanged(string name)
+		/// <param name="propertyName">The property that changed; any but the one this tree
+		/// follows is ignored.</param>
+		/// <param name="showHiddenFields">The property's new value.</param>
+		public void ShowHiddenFieldsChanged(string propertyName, bool showHiddenFields)
 		{
 			CheckDisposed();
 
-			if (name == "ShowHiddenFields")
-			{
-				// The only place this occurs is when the status is changed from the "View" menu.
-				// We'll have to translate this to the real property based on the current tool.
-
-				string toolName = m_propertyTable.GetStringProperty("currentContentControl", null);
-				name = "ShowHiddenFields-" + toolName;
-
-				// Invert the status of the real property
-				bool oldShowValue = m_propertyTable.GetBoolProperty(name, false, PropertyTable.SettingsGroup.LocalSettings);
-				m_propertyTable.SetProperty(name, !oldShowValue, PropertyTable.SettingsGroup.LocalSettings, true); // update the pane bar check box.
-				HandleShowHiddenFields(!oldShowValue);
-			}
-			else if (name.StartsWith("ShowHiddenFields-"))
-			{
-				bool fShowAllFields = m_propertyTable.GetBoolProperty(name, false, PropertyTable.SettingsGroup.LocalSettings);
-				HandleShowHiddenFields(fShowAllFields);
-			}
+			if (propertyName == m_showHiddenFieldsProperty)
+				HandleShowHiddenFields(showHiddenFields);
 		}
 
 		/// <summary>

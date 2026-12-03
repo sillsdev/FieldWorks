@@ -143,7 +143,7 @@ namespace XCore
 			{
 				XWindow window = m_propertyTable.GetValue<XWindow>("window");
 				ImageCollection small = m_propertyTable.GetValue<ImageCollection>("smallImages");
-				paneBar.Init(small, (IUIMenuAdapter)window.MenuAdapter, m_mediator);
+				paneBar.Init(small, (IUIMenuAdapter)window.MenuAdapter, m_mediator, m_propertyTable);
 			}
 			ReloadPaneBar(paneBar);
 			m_paneBar = paneBar;
