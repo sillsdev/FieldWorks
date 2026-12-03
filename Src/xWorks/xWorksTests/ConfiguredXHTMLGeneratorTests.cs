@@ -160,13 +160,6 @@ namespace SIL.FieldWorks.XWorks
 			XHTMLStringBuilder = new StringBuilder();
 		}
 
-		[TearDown]
-		public void ResetModelAssembly()
-		{
-			// Specific tests override this, reset to SIL.LCModel.dll needed by most tests in the file
-			ConfiguredLcmGenerator.Init();
-		}
-
 		const string xpathThruSense = "/div[@class='lexentry']/span[@class='senses']/span[@class='sensecontent']/span[@class='sense']";
 		private const string TestVariantName = "Crazy Variant";
 
@@ -7957,7 +7950,7 @@ namespace SIL.FieldWorks.XWorks
 		[Test]
 		public void IsCollectionType()
 		{
-			var assembly = Assembly.Load(ConfiguredLcmGenerator.AssemblyFile);
+			var assembly = typeof(LcmCache).Assembly;
 			Assert.That(ConfiguredLcmGenerator.IsCollectionType(typeof(IEnumerable<>)), Is.True);
 			Assert.That(ConfiguredLcmGenerator.IsCollectionType(typeof(ILcmOwningSequence<>)), Is.True);
 			Assert.That(ConfiguredLcmGenerator.IsCollectionType(typeof(ILcmReferenceCollection<>)), Is.True);

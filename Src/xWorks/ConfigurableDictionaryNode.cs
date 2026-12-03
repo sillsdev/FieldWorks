@@ -216,6 +216,13 @@ namespace SIL.FieldWorks.XWorks
 		internal ConfigurableDictionaryNode ReferencedNode { get; set; }
 
 		/// <summary>
+		/// Finds the model class that this node's FieldDescription names. It is read only on a
+		/// node with no Parent. When it is null the class is looked up in the LCM assembly.
+		/// Setting it lets a configuration describe classes from another assembly.
+		/// </summary>
+		internal Func<string, Type> TypeResolver { get; set; }
+
+		/// <summary>
 		/// Children of this node, if any; otherwise, children of the ReferenceItem, if any
 		/// </summary>
 		[XmlIgnore]
@@ -310,6 +317,7 @@ namespace SIL.FieldWorks.XWorks
 				property.SetValue(clone, originalValue, null);
 			}
 			clone.ReferencedNode = ReferencedNode; // GetProperties() doesn't return internal properties; copy here
+			clone.TypeResolver = TypeResolver;
 			clone.Parent = parent;
 
 			// Deep-clone Children
