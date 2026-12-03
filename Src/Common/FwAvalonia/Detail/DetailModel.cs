@@ -1936,7 +1936,8 @@ namespace SIL.FieldWorks.Common.FwAvalonia.Detail
 		/// <summary>
 		/// Ends the gesture begun by <see cref="BeginMenuGesture"/>, returning focus to the
 		/// editor when the menu took it or a command wrote to it, unless the click that
-		/// dismissed the menu focused another control.
+		/// dismissed the menu focused another control. Then the editor commits as it would
+		/// have on losing focus to that click.
 		/// </summary>
 		void EndMenuGesture();
 	}

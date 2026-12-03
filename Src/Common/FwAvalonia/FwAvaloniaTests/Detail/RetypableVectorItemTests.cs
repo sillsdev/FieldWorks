@@ -934,9 +934,49 @@ namespace FwAvaloniaTests.Detail
 		[AvaloniaTest]
 		public void AMenuGesture_EndedByAClickOnAnotherControl_LeavesFocusThere()
 		{
+			var (row, elsewhere, window, shown) = ShowWithHostMenus(new FakeTextEditing());
+			var editor = Editor(row, "e1");
+			ClickAt(window, editor, new Point(4, 4), MouseButton.Right);
+			Assert.That(shown.Single().IsOpen, Is.True, "precondition: the item's menu is open");
+
+			ClickFarEnd(window, elsewhere);
+
+			Assert.That(shown.Single().IsOpen, Is.False, "the click dismissed the menu");
+			Assert.That(elsewhere.IsFocused, Is.True, "and the focus it gave stayed there");
+			Assert.That(editor.IsFocused, Is.False);
+		}
+
+		/// <summary>
+		/// That click is the user leaving the editor, so it commits the text typed before the
+		/// menu opened. Left uncommitted, a rebuild of the row would discard it.
+		/// </summary>
+		[AvaloniaTest]
+		public void AMenuGesture_EndedByAClickOnAnotherControl_CommitsTheTypedText()
+		{
+			var context = new FakeTextEditing();
+			var (row, elsewhere, window, shown) = ShowWithHostMenus(context);
+			var editor = Editor(row, "e1");
+			editor.Focus();
+			editor.Text = "/_#x";
+			Dispatcher.UIThread.RunJobs();
+			ClickAt(window, editor, new Point(4, 4), MouseButton.Right);
+			Assert.That(shown.Single().IsOpen, Is.True, "precondition: the item's menu is open");
+			Assert.That(context.Edits, Is.Empty, "precondition: the menu taking focus commits nothing");
+
+			ClickFarEnd(window, elsewhere);
+
+			Assert.That(context.Edits, Is.EqualTo(new[] { ("e1", "/_#x") }),
+				"the click that dismissed the menu committed the typed text once");
+			Assert.That(row.HasUnstagedText, Is.False, "and the editor holds nothing uncommitted");
+		}
+
+		// The row above another text box, its menu requests answered as RecordEditView answers
+		// them.
+		private static (FwReferenceVectorField Row, TextBox Elsewhere, Window Window, List<MenuFlyout> Shown)
+			ShowWithHostMenus(FakeTextEditing context)
+		{
 			var shown = new List<MenuFlyout>();
-			// The host's answer to a request, as RecordEditView gives it.
-			var row = new FwReferenceVectorField(Row(), "PhoneEnv", new FakeTextEditing(), null, null, r =>
+			var row = new FwReferenceVectorField(Row(), "PhoneEnv", context, null, null, r =>
 			{
 				r.BeginMenuGesture();
 				var menu = DetailMenuFlyout.Show(new[] { new DetailMenuItem("Insert") }, r.AnchorControl,
@@ -953,17 +993,12 @@ namespace FwAvaloniaTests.Detail
 			};
 			window.Show();
 			Dispatcher.UIThread.RunJobs();
-			var editor = Editor(row, "e1");
-			ClickAt(window, editor, new Point(4, 4), MouseButton.Right);
-			Assert.That(shown.Single().IsOpen, Is.True, "precondition: the item's menu is open");
-
-			// Near the far end, clear of the menu dropped from the item.
-			ClickAt(window, elsewhere, new Point(elsewhere.Bounds.Width - 6, 4), MouseButton.Left);
-
-			Assert.That(shown.Single().IsOpen, Is.False, "the click dismissed the menu");
-			Assert.That(elsewhere.IsFocused, Is.True, "and the focus it gave stayed there");
-			Assert.That(editor.IsFocused, Is.False);
+			return (row, elsewhere, window, shown);
 		}
+
+		// Near the far end, clear of a menu dropped from an item above it.
+		private static void ClickFarEnd(Window window, Control control)
+			=> ClickAt(window, control, new Point(control.Bounds.Width - 6, 4), MouseButton.Left);
 
 		private static void ClickAt(Window window, Control control, Point at, MouseButton button)
 		{

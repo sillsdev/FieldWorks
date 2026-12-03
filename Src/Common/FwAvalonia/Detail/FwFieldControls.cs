@@ -1374,9 +1374,10 @@ namespace SIL.FieldWorks.Common.FwAvalonia.Detail
 		// slot, whichever was last pressed or focused; null on a row of read-only items.
 		private TextBox _currentEditor;
 		// While a menu gesture is in progress the editors do not commit on losing focus, since
-		// the menu itself takes it; the gesture's end returns focus when that happened.
+		// the menu itself takes it; the gesture's end returns focus, or runs the held commit.
 		private bool _menuGestureActive;
 		private bool _refocusAfterGesture;
+		private Action _heldCommit;
 		private Func<bool> _endDismissWatch;
 		// How many item menus are open; the current item stays highlighted while one is.
 		private int _itemMenusOpen;
@@ -1957,7 +1958,8 @@ namespace SIL.FieldWorks.Common.FwAvalonia.Detail
 		/// <summary>
 		/// Ends the menu gesture; focus returns to the editor when the menu took it, it held
 		/// focus when the gesture began, or a command wrote to it. A click that dismissed the
-		/// menu and focused another control keeps that focus.
+		/// menu and focused another control keeps that focus, and the editor commits as it
+		/// would have on losing focus to that click.
 		/// </summary>
 		public void EndMenuGesture()
 		{
@@ -1966,10 +1968,14 @@ namespace SIL.FieldWorks.Common.FwAvalonia.Detail
 			_menuGestureActive = false;
 			var focusedElsewhere = _endDismissWatch?.Invoke() ?? false;
 			_endDismissWatch = null;
+			var heldCommit = _heldCommit;
+			_heldCommit = null;
 			var refocus = _refocusAfterGesture && !focusedElsewhere;
 			_refocusAfterGesture = false;
 			if (refocus && HasTextEditor)
 				_currentEditor.Focus();
+			else if (focusedElsewhere && !_disposed)
+				heldCommit?.Invoke();
 			PaintSelection();
 		}
 
@@ -2021,12 +2027,13 @@ namespace SIL.FieldWorks.Common.FwAvalonia.Detail
 		}
 
 		// An editor's blur during a menu gesture is the menu taking focus, not the user leaving
-		// the editor, so the commit waits and the gesture's end brings focus back.
+		// the editor, so the commit waits for the gesture's end.
 		private void CommitUnlessMenuGesture(Action commit)
 		{
 			if (_menuGestureActive)
 			{
 				_refocusAfterGesture = true;
+				_heldCommit = commit;
 				return;
 			}
 			commit();
