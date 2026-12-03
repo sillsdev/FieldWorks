@@ -1675,6 +1675,29 @@ namespace SIL.FieldWorks.FwCoreDlgs
 		}
 
 		[Test]
+		public void Save_DeletedWs_ListUpdatedRaisedBeforeUnitOfWorkCloses()
+		{
+			SetUpProjectWithData();
+			Cache.ActionHandlerAccessor.EndUndoTask();
+			var testModel = new FwWritingSystemSetupModel(Cache.LangProject, FwWritingSystemSetupModel.ListType.Analysis,
+				Cache.ServiceLocator.WritingSystemManager, Cache)
+			{
+				ConfirmDeleteWritingSystem = label => true
+			};
+			bool? taskOpenWhenRaised = null;
+			testModel.WritingSystemListUpdated += (sender, args) =>
+				taskOpenWhenRaised = Cache.ActionHandlerAccessor.CurrentDepth > 0;
+			testModel.SelectWs("tpi");
+
+			// SUT: click Delete, then save
+			testModel.GetRightClickMenuItems().First(item => item.MenuText.Contains("Delete")).ClickHandler(this, EventArgs.Empty);
+			testModel.Save();
+
+			Assert.That(taskOpenWhenRaised, Is.True,
+				"Views must refresh before closing the unit of work sends them the deleted data (LT-22908)");
+		}
+
+		[Test]
 		public void Save_DeletedWs_ExistsInOtherList_WsHidden(
 			[Values(FwWritingSystemSetupModel.ListType.Vernacular, FwWritingSystemSetupModel.ListType.Analysis)]
 			FwWritingSystemSetupModel.ListType type)
