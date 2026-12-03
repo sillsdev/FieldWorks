@@ -46,11 +46,61 @@ namespace SIL.FieldWorks.FdoUi
 		/// <returns>True if user wishes to revert to saved state. False otherwise.</returns>
 		public bool ConflictingSave()
 		{
+			bool revert = AskUserToRevertConflictingChanges();
+			SetSavingPaused(!revert);
+			return revert;
+		}
+
+		/// <summary>
+		/// Shows the conflicting-save dialog and returns true when the user chooses to Refresh
+		/// now, false when they choose to delay.
+		/// </summary>
+		protected virtual bool AskUserToRevertConflictingChanges()
+		{
 			using (var dlg = new ConflictingSaveDlg())
 			{
 				DialogResult result = dlg.ShowDialog();
 				return result != DialogResult.OK;
 			}
+		}
+
+		/// <summary>
+		/// True while saving is paused: the user delayed the Refresh in the conflicting-save
+		/// dialog, so no changes are saved until the project is refreshed (LT-22929).
+		/// </summary>
+		public bool IsSavingPaused { get; private set; }
+
+		/// <summary>
+		/// Raised whenever <see cref="IsSavingPaused"/> changes. It may be raised on a thread
+		/// other than the UI thread.
+		/// </summary>
+		public event EventHandler SavingPausedChanged;
+
+		/// <summary>
+		/// Refreshes the undo stacks, which reverts unsaved changes that conflict with changes
+		/// saved by another program, and ends any paused-saving state.
+		/// </summary>
+		public void RefreshUndoStacks(IUndoStackManager undoStackManager)
+		{
+			undoStackManager.Refresh();
+			EndSavingPause();
+		}
+
+		/// <summary>
+		/// Ends the paused-saving state, for use once the reported conflict has been resolved or
+		/// discarded, such as after a Refresh or when the project is closed.
+		/// </summary>
+		public void EndSavingPause()
+		{
+			SetSavingPaused(false);
+		}
+
+		private void SetSavingPaused(bool paused)
+		{
+			if (IsSavingPaused == paused)
+				return;
+			IsSavingPaused = paused;
+			SavingPausedChanged?.Invoke(this, EventArgs.Empty);
 		}
 
 		/// <summary>
