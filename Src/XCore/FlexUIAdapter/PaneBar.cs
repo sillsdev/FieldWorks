@@ -4,11 +4,14 @@
 
 using System;
 using System.Collections;
+using System.Collections.Generic;
 using System.ComponentModel;
 using System.Drawing;
 using System.Drawing.Drawing2D;
 using System.Windows.Forms;
 using System.Xml;
+using SIL.FieldWorks.Common.FwUtils;
+using static SIL.FieldWorks.Common.FwUtils.FwUtils;
 using SIL.Utils;
 
 namespace XCore
@@ -114,7 +117,11 @@ namespace XCore
 		#region Data members
 
 		private Mediator m_mediator;
+		private PropertyTable m_propertyTable;
 		private Hashtable m_propertiesToWatch =new Hashtable();
+		// The Pub/Sub handler of each watched property, by property name.
+		private readonly Dictionary<string, Action<object>> m_propertyChangeHandlers =
+			new Dictionary<string, Action<object>>();
 
 		private PanelEx m_panelMain;
 		private PanelEx testPanel;
@@ -199,8 +206,21 @@ namespace XCore
 		{
 			//for now, only handles Boolean properties
 			BoolPropertyChoice choice = button.Tag as BoolPropertyChoice;
-			if (choice != null)
-				m_propertiesToWatch.Add(choice.BoolPropertyName, button);
+			if (choice == null)
+				return;
+			m_propertiesToWatch.Add(choice.BoolPropertyName, button);
+			Action<object> handler = newValue => button.UpdateDisplay();
+			m_propertyChangeHandlers.Add(choice.BoolPropertyName, handler);
+			Subscriber.Subscribe(PropertyConstants.PropertyChanged(choice.BoolPropertyName), handler,
+				m_propertyTable?.GetWindow());
+		}
+
+		// Stops listening for every watched property; the buttons are about to go.
+		private void StopWatchingProperties()
+		{
+			foreach (var watched in m_propertyChangeHandlers)
+				Subscriber.Unsubscribe(PropertyConstants.PropertyChanged(watched.Key), watched.Value);
+			m_propertyChangeHandlers.Clear();
 		}
 
 		/// <summary>
@@ -267,10 +287,14 @@ namespace XCore
 		///  <param name="smallImages"></param>
 		/// <param name="menuBarAdapter"></param>
 		/// <param name="mediator"></param>
+		/// <param name="propertyTable">Names the main window whose property changes this bar
+		/// hears.</param>
 		/// <returns></returns>
-		public void Init(IImageCollection smallImages, IUIMenuAdapter menuBarAdapter, Mediator mediator)
+		public void Init(IImageCollection smallImages, IUIMenuAdapter menuBarAdapter, Mediator mediator,
+			PropertyTable propertyTable)
 		{
 			m_mediator = mediator;
+			m_propertyTable = propertyTable;
 			mediator.AddColleague(this);
 			m_smallImages = smallImages;
 			m_menuBarAdapter = menuBarAdapter;
@@ -341,6 +365,7 @@ namespace XCore
 
 		private void ClearMainPanelControls()
 		{
+			StopWatchingProperties();
 			var panelMainControls = new Control[m_panelMain.Controls.Count];
 			m_panelMain.Controls.CopyTo(panelMainControls, 0);
 			foreach (var control in panelMainControls)
@@ -357,6 +382,7 @@ namespace XCore
 			System.Diagnostics.Debug.WriteLineIf(!disposing, "****** Missing Dispose() call for " + GetType().Name + ". ****** ");
 			if( disposing )
 			{
+				StopWatchingProperties();
 				if(m_mediator !=null)
 					m_mediator.RemoveColleague(this);
 				if(components != null)
