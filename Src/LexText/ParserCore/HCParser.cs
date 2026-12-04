@@ -688,6 +688,15 @@ namespace SIL.FieldWorks.WordWorks.Parser
 				m_xmlWriter.WriteEndElement();
 			}
 
+			public void DuplicateBoundaryMarker(IPhBdryMarker bdry)
+			{
+				m_xmlWriter.WriteStartElement("LoadError");
+				m_xmlWriter.WriteAttributeString("type", "duplicate-boundary-marker");
+				m_xmlWriter.WriteElementString("Name", bdry.ShortName);
+				m_xmlWriter.WriteElementString("Hvo", bdry.Hvo.ToString(CultureInfo.InvariantCulture));
+				m_xmlWriter.WriteEndElement();
+			}
+
 			public void InvalidEnvironment(IMoForm form, IPhEnvironment env, string reason, IMoMorphSynAnalysis msa)
 			{
 				m_xmlWriter.WriteStartElement("LoadError");
