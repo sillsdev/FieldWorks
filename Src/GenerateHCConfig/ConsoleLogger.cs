@@ -128,5 +128,10 @@ namespace GenerateHCConfig
 		{
 			throw new NotImplementedException();
 		}
+
+		public void SkippedItem(ICmObject item, ICmObject skipped, string reason)
+		{
+			Console.WriteLine(reason);
+		}
 	}
 }
