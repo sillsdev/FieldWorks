@@ -38,6 +38,19 @@ namespace SIL.FieldWorks.XWorks
 			VerifyDuplication(clone, child);
 		}
 
+		[Test]
+		public void DeepClone_KeepsTypeResolver()
+		{
+			var root = new ConfigurableDictionaryNode
+			{
+				TypeResolver = TestModelTypes.Resolve,
+				FieldDescription = "SIL.FieldWorks.XWorks.TestRootClass"
+			};
+			// SUT
+			var clone = root.DeepCloneUnderSameParent();
+			Assert.That(clone.TypeResolver, Is.EqualTo(root.TypeResolver));
+		}
+
 		private static void VerifyDuplication(ConfigurableDictionaryNode clone, ConfigurableDictionaryNode node)
 		{
 			Assert.That(clone.Parent, Is.SameAs(node.Parent));
