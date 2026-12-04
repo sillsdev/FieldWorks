@@ -155,6 +155,11 @@
 										</span>
 									</li>
 								</xsl:when>
+								<xsl:when test="@type = 'skipped-item'">
+									<li>
+										<xsl:value-of select="Reason" />
+									</li>
+								</xsl:when>
 								<xsl:otherwise>
 									<!-- Do not expect any others to happen, but just in case, we show them in all their HC glory -->
 									<li><xsl:value-of select="."/></li>
