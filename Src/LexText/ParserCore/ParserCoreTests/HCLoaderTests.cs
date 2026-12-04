@@ -41,20 +41,37 @@ namespace SIL.FieldWorks.WordWorks.Parser
 			InvalidAffixProcess,
 			InvalidPhoneme,
 			DuplicateGrapheme,
+			DuplicateBoundaryMarker,
 			InvalidEnvironment,
 			InvalidRedupForm,
 			InvalidRewriteRule,
 			InvalidStrata,
-			UnmatchedReduplicationIndexedClass
+			UnmatchedReduplicationIndexedClass,
+			SkippedItem
+		}
+
+		private class SkippedItemReport
+		{
+			public ICmObject Item;
+			public ICmObject Skipped;
+			public string Reason;
 		}
 
 		private class TestHCLoadErrorLogger : IHCLoadErrorLogger
 		{
 			private readonly IList<Tuple<LoadErrorType, ICmObject>> m_loadErrors;
+			private readonly IList<SkippedItemReport> m_skippedItems;
 
-			public TestHCLoadErrorLogger(IList<Tuple<LoadErrorType, ICmObject>> loadErrors)
+			public TestHCLoadErrorLogger(IList<Tuple<LoadErrorType, ICmObject>> loadErrors, IList<SkippedItemReport> skippedItems = null)
 			{
 				m_loadErrors = loadErrors;
+				m_skippedItems = skippedItems;
+			}
+
+			public void SkippedItem(ICmObject item, ICmObject skipped, string reason)
+			{
+				m_loadErrors.Add(Tuple.Create(LoadErrorType.SkippedItem, item));
+				m_skippedItems?.Add(new SkippedItemReport { Item = item, Skipped = skipped, Reason = reason });
 			}
 
 			public void InvalidShape(string str, int errorPos, IMoMorphSynAnalysis msa)
@@ -75,6 +92,11 @@ namespace SIL.FieldWorks.WordWorks.Parser
 			public void DuplicateGrapheme(IPhPhoneme phoneme)
 			{
 				m_loadErrors.Add(Tuple.Create(LoadErrorType.DuplicateGrapheme, (ICmObject) phoneme));
+			}
+
+			public void DuplicateBoundaryMarker(IPhBdryMarker bdry)
+			{
+				m_loadErrors.Add(Tuple.Create(LoadErrorType.DuplicateBoundaryMarker, (ICmObject) bdry));
 			}
 
 			public void InvalidEnvironment(IMoForm form, IPhEnvironment env, string reason, IMoMorphSynAnalysis msa)
@@ -109,6 +131,7 @@ namespace SIL.FieldWorks.WordWorks.Parser
 		}
 
 		private readonly List<Tuple<LoadErrorType, ICmObject>> m_loadErrors = new List<Tuple<LoadErrorType, ICmObject>>();
+		private readonly List<SkippedItemReport> m_skippedItems = new List<SkippedItemReport>();
 		private Language m_lang;
 		private IPartOfSpeech m_noun;
 		private IPartOfSpeech m_verb;
@@ -424,7 +447,40 @@ namespace SIL.FieldWorks.WordWorks.Parser
 		private void LoadLanguage()
 		{
 			m_loadErrors.Clear();
-			m_lang = HCLoader.Load(Cache, new TestHCLoadErrorLogger(m_loadErrors));
+			m_skippedItems.Clear();
+			m_lang = HCLoader.Load(Cache, new TestHCLoadErrorLogger(m_loadErrors, m_skippedItems));
+		}
+
+		/// <summary>Asserts that item was reported once as skipped, because of skipped (null for
+		/// no cause).</summary>
+		private void AssertSkipped(ICmObject item, ICmObject skipped)
+		{
+			Assert.That(m_skippedItems.Count(r => r.Item == item), Is.EqualTo(1), "reports for the item");
+			SkippedItemReport report = m_skippedItems.Single(r => r.Item == item);
+			Assert.That(report.Skipped, Is.EqualTo(skipped));
+			Assert.That(report.Reason, Is.Not.Empty);
+		}
+
+		private IPhNCSegments AddSegmentNaturalClass(string name, params string[] phonemes)
+		{
+			IPhNCSegments nc = Cache.ServiceLocator.GetInstance<IPhNCSegmentsFactory>().Create();
+			Cache.LanguageProject.PhonologicalDataOA.NaturalClassesOS.Add(nc);
+			nc.Name.SetAnalysisDefaultWritingSystem(name);
+			nc.Abbreviation.SetAnalysisDefaultWritingSystem(name);
+			foreach (string phoneme in phonemes)
+				nc.SegmentsRC.Add(GetPhoneme(phoneme));
+			return nc;
+		}
+
+		private IPhRegularRule AddRewriteRule(string name, IPhNaturalClass inputClass)
+		{
+			IPhRegularRule prule = Cache.ServiceLocator.GetInstance<IPhRegularRuleFactory>().Create();
+			Cache.LanguageProject.PhonologicalDataOA.PhonRulesOS.Add(prule);
+			prule.Name.SetAnalysisDefaultWritingSystem(name);
+			IPhSimpleContextNC ncCtxt = Cache.ServiceLocator.GetInstance<IPhSimpleContextNCFactory>().Create();
+			prule.StrucDescOS.Add(ncCtxt);
+			ncCtxt.FeatureStructureRA = inputClass;
+			return prule;
 		}
 
 		[Test]
@@ -1501,6 +1557,465 @@ namespace SIL.FieldWorks.WordWorks.Parser
 			Assert.That(m_lang.Strata[0].CharacterDefinitionTable.Count, Is.EqualTo(27));
 			Assert.That(m_loadErrors.Count, Is.EqualTo(1));
 			Assert.That(m_loadErrors[0].Item1, Is.EqualTo(LoadErrorType.DuplicateGrapheme));
+		}
+
+		[Test]
+		public void DuplicateBoundaryMarkers()
+		{
+			AddBdry(Guid.NewGuid(), "~");
+			AddBdry(Guid.NewGuid(), "~");
+			LoadLanguage();
+
+			Assert.That(m_lang.Strata[0].CharacterDefinitionTable.Contains("~"), Is.True);
+			Assert.That(m_loadErrors.Count, Is.EqualTo(1));
+			Assert.That(m_loadErrors[0].Item1, Is.EqualTo(LoadErrorType.DuplicateBoundaryMarker));
+			Assert.That(m_loadErrors[0].Item2, Is.InstanceOf<IPhBdryMarker>());
+		}
+
+		[Test]
+		public void DuplicateMorphBoundaryRepresentation_SystemMarkerWins()
+		{
+			// recreate the system morpheme boundary after a custom "+" marker so the custom
+			// one is iterated first
+			var customBdry = RecreateMorphBdryAfterCustomMarker("+");
+			LoadLanguage();
+
+			Assert.That(m_loadErrors.Count, Is.EqualTo(1));
+			Assert.That(m_loadErrors[0].Item1, Is.EqualTo(LoadErrorType.DuplicateBoundaryMarker));
+			Assert.That(m_loadErrors[0].Item2, Is.EqualTo(customBdry));
+			// the system boundary still drives morpheme boundaries
+			CharacterDefinition cd;
+			Assert.That(m_lang.Strata[0].CharacterDefinitionTable.TryGetValue("+", out cd), Is.True);
+		}
+
+		[Test]
+		public void DuplicateNullBoundaryRepresentation_SystemMarkerWins()
+		{
+			var customBdry = RecreateMorphBdryAfterCustomMarker("\u2205");
+			Assert.That(() => LoadLanguage(), Throws.Nothing);
+
+			Assert.That(m_loadErrors.Count, Is.EqualTo(1));
+			Assert.That(m_loadErrors[0].Item1, Is.EqualTo(LoadErrorType.DuplicateBoundaryMarker));
+			Assert.That(m_loadErrors[0].Item2, Is.EqualTo(customBdry));
+		}
+
+		[Test]
+		public void BoundaryMarkerWithOnlyDottedCircles_IsSkippedAndReported()
+		{
+			var guid = Guid.NewGuid();
+			AddBdry(guid, "\u25CC");
+			Assert.That(() => LoadLanguage(), Throws.Nothing);
+
+			AssertSkipped(GetBdry(guid), null);
+			Assert.That(m_skippedItems.Count, Is.EqualTo(1));
+			Assert.That(m_loadErrors.Count(e => e.Item1 != LoadErrorType.SkippedItem), Is.EqualTo(0));
+		}
+
+		[Test]
+		public void MissingSystemMorphBoundary_LoadsWithDefaultMorphBoundary()
+		{
+			var phonemeSet = Cache.LanguageProject.PhonologicalDataOA.PhonemeSetsOS[0];
+			phonemeSet.BoundaryMarkersOC.Remove(GetBdry(LangProjectTags.kguidPhRuleMorphBdry));
+			Assert.That(() => LoadLanguage(), Throws.Nothing);
+
+			Assert.That(m_loadErrors, Is.Empty);
+			Assert.That(m_lang.Strata[0].CharacterDefinitionTable.Contains("+"), Is.True);
+		}
+
+		[Test]
+		public void SystemMorphBoundaryCodedAsNull_SkippedAndDefaultMorphBoundaryUsed()
+		{
+			var phonemeSet = Cache.LanguageProject.PhonologicalDataOA.PhonemeSetsOS[0];
+			phonemeSet.BoundaryMarkersOC.Remove(GetBdry(LangProjectTags.kguidPhRuleMorphBdry));
+			AddBdry(LangProjectTags.kguidPhRuleMorphBdry, "\u2205");
+			Assert.That(() => LoadLanguage(), Throws.Nothing);
+
+			Assert.That(m_loadErrors.Count, Is.EqualTo(1));
+			Assert.That(m_loadErrors[0].Item1, Is.EqualTo(LoadErrorType.DuplicateBoundaryMarker));
+			Assert.That(m_loadErrors[0].Item2, Is.EqualTo(GetBdry(LangProjectTags.kguidPhRuleMorphBdry)));
+			Assert.That(m_lang.Strata[0].CharacterDefinitionTable.Contains("+"), Is.True);
+		}
+
+		[Test]
+		public void SystemMorphBoundaryCodedDifferently_CustomPlusMarkerStillLoads()
+		{
+			var phonemeSet = Cache.LanguageProject.PhonologicalDataOA.PhonemeSetsOS[0];
+			phonemeSet.BoundaryMarkersOC.Remove(GetBdry(LangProjectTags.kguidPhRuleMorphBdry));
+			AddBdry(LangProjectTags.kguidPhRuleMorphBdry, "=");
+			AddBdry(Guid.NewGuid(), "+");
+			LoadLanguage();
+
+			// the rules insert a literal "+", so the morpheme boundary stays the "+" definition
+			Assert.That(m_loadErrors, Is.Empty);
+			CharacterDefinition cd;
+			Assert.That(m_lang.Strata[0].CharacterDefinitionTable.TryGetValue("+", out cd), Is.True);
+			Assert.That(m_lang.Strata[0].CharacterDefinitionTable.Contains("="), Is.True);
+		}
+
+		private IPhBdryMarker RecreateMorphBdryAfterCustomMarker(string customRep)
+		{
+			var phonemeSet = Cache.LanguageProject.PhonologicalDataOA.PhonemeSetsOS[0];
+			phonemeSet.BoundaryMarkersOC.Remove(GetBdry(LangProjectTags.kguidPhRuleMorphBdry));
+			Guid guid = Guid.NewGuid();
+			AddBdry(guid, customRep);
+			AddBdry(LangProjectTags.kguidPhRuleMorphBdry, "+");
+			return GetBdry(guid);
+		}
+
+		[Test]
+		public void PhonemeSharingSystemBoundaryRepresentation_PhonemeSkipped()
+		{
+			AddPhoneme("plus", new FS {{"cons", "+"}}, "+");
+			AddPhoneme("nullph", new FS {{"cons", "+"}}, "\u2205");
+			Assert.That(() => LoadLanguage(), Throws.Nothing);
+
+			Assert.That(m_loadErrors.Count, Is.EqualTo(2));
+			Assert.That(m_loadErrors.All(e => e.Item1 == LoadErrorType.DuplicateGrapheme), Is.True);
+		}
+
+		[Test]
+		public void BoundaryMarkerSharingPhonemeGrapheme()
+		{
+			AddBdry(Guid.NewGuid(), "n");
+			LoadLanguage();
+
+			Assert.That(m_loadErrors.Count, Is.EqualTo(1));
+			Assert.That(m_loadErrors[0].Item1, Is.EqualTo(LoadErrorType.DuplicateBoundaryMarker));
+			CharacterDefinition cd;
+			Assert.That(m_lang.Strata[0].CharacterDefinitionTable.TryGetValue("n", out cd), Is.True);
+			// the phoneme has features, so check unifiability rather than equality
+			Assert.That(cd.FeatureStruct.IsUnifiable(FeatureStruct.New().Symbol(HCFeatureSystem.Segment).Feature(HCFeatureSystem.StrRep).EqualTo("n").Value), Is.True);
+		}
+
+		[Test]
+		public void SkippedItem_NaturalClassWithSkippedPhoneme()
+		{
+			// "N" has no grapheme, so the phoneme is skipped.
+			AddPhoneme("N", new FS {{"nasal", "+"}}, "");
+			IPhNCSegments nc = AddSegmentNaturalClass("Nas", "n", "N");
+			LoadLanguage();
+
+			Assert.That(m_loadErrors.Count(e => e.Item1 == LoadErrorType.InvalidPhoneme), Is.EqualTo(1));
+			// The class is still dropped as a whole, and now says so.
+			Assert.That(m_lang.NaturalClasses.Any(c => c.Name == "Nas"), Is.False);
+			AssertSkipped(nc, GetPhoneme("N"));
+			Assert.That(m_skippedItems.Count, Is.EqualTo(1));
+		}
+
+		[Test]
+		public void SkippedItem_RuleContextRefersToSkippedNaturalClass()
+		{
+			AddPhoneme("N", new FS {{"nasal", "+"}}, "");
+			IPhNCSegments nc = AddSegmentNaturalClass("Nas", "N");
+			IPhRegularRule prule = AddRewriteRule("prule", nc);
+			LoadLanguage();
+
+			// The rule still loads, without the context it could not use.
+			Assert.That(m_lang.Strata[0].PhonologicalRules.Count, Is.EqualTo(1));
+			AssertSkipped(nc, GetPhoneme("N"));
+			AssertSkipped(prule, nc);
+			Assert.That(m_skippedItems.Count, Is.EqualTo(2));
+		}
+
+		[Test]
+		public void SkippedItem_RuleContextRefersToSkippedBoundary()
+		{
+			var guid = Guid.NewGuid();
+			AddBdry(guid, "x");
+			IPhBdryMarker bdry = GetBdry(guid);
+			bdry.CodesOS.Clear();
+			IPhRegularRule prule = AddRewriteRule("prule", m_vowel);
+			IPhSimpleContextBdry bdryCtxt = Cache.ServiceLocator.GetInstance<IPhSimpleContextBdryFactory>().Create();
+			prule.RightHandSidesOS[0].LeftContextOA = bdryCtxt;
+			bdryCtxt.FeatureStructureRA = bdry;
+			LoadLanguage();
+
+			Assert.That(m_lang.Strata[0].PhonologicalRules.Count, Is.EqualTo(1));
+			AssertSkipped(bdry, null);
+			AssertSkipped(prule, bdry);
+			Assert.That(m_skippedItems.Count, Is.EqualTo(2));
+		}
+
+		[Test]
+		public void SkippedItem_RuleContextRefersToSkippedPhoneme()
+		{
+			AddPhoneme("N", new FS {{"nasal", "+"}}, "");
+			IPhRegularRule prule = AddRewriteRule("prule", m_vowel);
+			IPhSimpleContextSeg segCtxt = Cache.ServiceLocator.GetInstance<IPhSimpleContextSegFactory>().Create();
+			prule.RightHandSidesOS[0].RightContextOA = segCtxt;
+			segCtxt.FeatureStructureRA = GetPhoneme("N");
+			LoadLanguage();
+
+			Assert.That(m_lang.Strata[0].PhonologicalRules.Count, Is.EqualTo(1));
+			AssertSkipped(prule, GetPhoneme("N"));
+			Assert.That(m_skippedItems.Count, Is.EqualTo(1));
+		}
+
+		[Test]
+		public void SkippedItem_RuleContextWithNoBoundaryMarker()
+		{
+			IPhRegularRule prule = AddRewriteRule("prule", m_vowel);
+			prule.RightHandSidesOS[0].LeftContextOA =
+				Cache.ServiceLocator.GetInstance<IPhSimpleContextBdryFactory>().Create();
+			LoadLanguage();
+
+			Assert.That(m_lang.Strata[0].PhonologicalRules.Count, Is.EqualTo(1));
+			AssertSkipped(prule, null);
+			Assert.That(m_skippedItems.Count, Is.EqualTo(1));
+		}
+
+		[Test]
+		public void SkippedItem_RuleContextWithNoPhoneme()
+		{
+			IPhRegularRule prule = AddRewriteRule("prule", m_vowel);
+			prule.RightHandSidesOS[0].RightContextOA =
+				Cache.ServiceLocator.GetInstance<IPhSimpleContextSegFactory>().Create();
+			LoadLanguage();
+
+			Assert.That(m_lang.Strata[0].PhonologicalRules.Count, Is.EqualTo(1));
+			AssertSkipped(prule, null);
+			Assert.That(m_skippedItems.Count, Is.EqualTo(1));
+		}
+
+		[Test]
+		public void SkippedItem_RuleContextWithNoNaturalClass()
+		{
+			IPhRegularRule prule = AddRewriteRule("prule", m_vowel);
+			prule.RightHandSidesOS[0].LeftContextOA =
+				Cache.ServiceLocator.GetInstance<IPhSimpleContextNCFactory>().Create();
+			LoadLanguage();
+
+			Assert.That(m_lang.Strata[0].PhonologicalRules.Count, Is.EqualTo(1));
+			AssertSkipped(prule, null);
+			Assert.That(m_skippedItems.Count, Is.EqualTo(1));
+		}
+
+		[Test]
+		public void SkippedItem_RewriteRuleWithNoInputOrOutput()
+		{
+			IPhRegularRule prule = Cache.ServiceLocator.GetInstance<IPhRegularRuleFactory>().Create();
+			Cache.LanguageProject.PhonologicalDataOA.PhonRulesOS.Add(prule);
+			prule.Name.SetAnalysisDefaultWritingSystem("empty");
+			LoadLanguage();
+
+			Assert.That(m_lang.Strata[0].PhonologicalRules.Count, Is.EqualTo(0));
+			AssertSkipped(prule, null);
+		}
+
+		[Test]
+		public void SkippedItem_MetathesisRuleWithoutSwitches()
+		{
+			IPhMetathesisRule prule = Cache.ServiceLocator.GetInstance<IPhMetathesisRuleFactory>().Create();
+			Cache.LanguageProject.PhonologicalDataOA.PhonRulesOS.Add(prule);
+			prule.Name.SetAnalysisDefaultWritingSystem("meta");
+			LoadLanguage();
+
+			Assert.That(m_lang.Strata[0].PhonologicalRules.Count, Is.EqualTo(0));
+			AssertSkipped(prule, null);
+		}
+
+		[Test]
+		public void SkippedItem_MetathesisRuleWithSkippedSwitch()
+		{
+			AddPhoneme("N", new FS {{"nasal", "+"}}, "");
+			IPhMetathesisRule prule = Cache.ServiceLocator.GetInstance<IPhMetathesisRuleFactory>().Create();
+			Cache.LanguageProject.PhonologicalDataOA.PhonRulesOS.Add(prule);
+			prule.Name.SetAnalysisDefaultWritingSystem("meta");
+
+			IPhSimpleContextSeg segCtxt = Cache.ServiceLocator.GetInstance<IPhSimpleContextSegFactory>().Create();
+			prule.StrucDescOS.Add(segCtxt);
+			segCtxt.FeatureStructureRA = GetPhoneme("a");
+			prule.UpdateStrucChange(PhMetathesisRuleTags.kidxLeftSwitch, 0, true);
+
+			segCtxt = Cache.ServiceLocator.GetInstance<IPhSimpleContextSegFactory>().Create();
+			prule.StrucDescOS.Add(segCtxt);
+			segCtxt.FeatureStructureRA = GetPhoneme("N");
+			prule.UpdateStrucChange(PhMetathesisRuleTags.kidxRightSwitch, 1, true);
+			LoadLanguage();
+
+			// Without both switch groups the rule would fail when it is applied, so it is
+			// dropped.
+			Assert.That(m_lang.Strata[0].PhonologicalRules.Count, Is.EqualTo(0));
+			AssertSkipped(prule, GetPhoneme("N"));
+			Assert.That(m_skippedItems.Count, Is.EqualTo(1));
+		}
+
+		[Test]
+		public void SkippedItem_MetathesisRuleWithSkippedEnvironment()
+		{
+			AddPhoneme("N", new FS {{"nasal", "+"}}, "");
+			IPhMetathesisRule prule = Cache.ServiceLocator.GetInstance<IPhMetathesisRuleFactory>().Create();
+			Cache.LanguageProject.PhonologicalDataOA.PhonRulesOS.Add(prule);
+			prule.Name.SetAnalysisDefaultWritingSystem("meta");
+
+			IPhSimpleContextSeg segCtxt = Cache.ServiceLocator.GetInstance<IPhSimpleContextSegFactory>().Create();
+			prule.StrucDescOS.Add(segCtxt);
+			segCtxt.FeatureStructureRA = GetPhoneme("N");
+			prule.UpdateStrucChange(PhMetathesisRuleTags.kidxLeftEnv, 0, true);
+
+			segCtxt = Cache.ServiceLocator.GetInstance<IPhSimpleContextSegFactory>().Create();
+			prule.StrucDescOS.Add(segCtxt);
+			segCtxt.FeatureStructureRA = GetPhoneme("a");
+			prule.UpdateStrucChange(PhMetathesisRuleTags.kidxLeftSwitch, 1, true);
+
+			segCtxt = Cache.ServiceLocator.GetInstance<IPhSimpleContextSegFactory>().Create();
+			prule.StrucDescOS.Add(segCtxt);
+			segCtxt.FeatureStructureRA = GetPhoneme("t");
+			prule.UpdateStrucChange(PhMetathesisRuleTags.kidxRightSwitch, 2, true);
+			LoadLanguage();
+
+			// Only a switch is needed to apply the rule, so it loads without the environment.
+			Assert.That(m_lang.Strata[0].PhonologicalRules.Count, Is.EqualTo(1));
+			AssertSkipped(prule, GetPhoneme("N"));
+			Assert.That(m_skippedItems.Count, Is.EqualTo(1));
+		}
+
+		[Test]
+		public void SkippedItem_SlotSharedByTwoTemplatesIsReportedOnce()
+		{
+			IMoInflAffixTemplate template1 = Cache.ServiceLocator.GetInstance<IMoInflAffixTemplateFactory>().Create();
+			m_verb.AffixTemplatesOS.Add(template1);
+			template1.Name.SetAnalysisDefaultWritingSystem("template1");
+			IMoInflAffixSlot slot = AddSlot(template1, "slot", false, false);
+			IMoInflAffixTemplate template2 = Cache.ServiceLocator.GetInstance<IMoInflAffixTemplateFactory>().Create();
+			m_verb.AffixTemplatesOS.Add(template2);
+			template2.Name.SetAnalysisDefaultWritingSystem("template2");
+			template2.SuffixSlotsRS.Add(slot);
+			AddEntry(MoMorphTypeTags.kguidMorphSuffix, "hello", "gloss", new SandboxGenericMSA {MsaType = MsaType.kInfl, MainPOS = m_verb, Slot = slot});
+			LoadLanguage();
+
+			Assert.That(m_skippedItems.Count(r => r.Item == slot), Is.EqualTo(1));
+			AssertSkipped(template1, slot);
+			AssertSkipped(template2, slot);
+		}
+
+		[Test]
+		public void SkippedItem_SlotWhoseAffixIsAbstractIsNotReported()
+		{
+			IMoInflAffixTemplate template = Cache.ServiceLocator.GetInstance<IMoInflAffixTemplateFactory>().Create();
+			m_verb.AffixTemplatesOS.Add(template);
+			template.Name.SetAnalysisDefaultWritingSystem("verbTemplate");
+			IMoInflAffixSlot slot = AddSlot(template, "slot", false, false);
+			ILexEntry entry = AddEntry(MoMorphTypeTags.kguidMorphSuffix, "ɯd", "gloss", new SandboxGenericMSA {MsaType = MsaType.kInfl, MainPOS = m_verb, Slot = slot});
+			entry.LexemeFormOA.IsAbstract = true;
+			LoadLanguage();
+
+			// An abstract form is not loaded by design and has no warning to point to.
+			Assert.That(m_lang.Strata[0].AffixTemplates.Count, Is.EqualTo(0));
+			Assert.That(m_skippedItems, Is.Empty);
+		}
+
+		[Test]
+		public void SkippedItem_InfixWithNoValidPosition()
+		{
+			ILexEntry entry = AddEntry(MoMorphTypeTags.kguidMorphInfix, "a", "gloss", new SandboxGenericMSA {MsaType = MsaType.kUnclassified});
+			var allo = (IMoAffixAllomorph) entry.LexemeFormOA;
+			allo.PositionRS.Clear();
+			allo.PositionRS.Add(AddEnvironment("/ #[V] _ [A]"));
+			LoadLanguage();
+
+			Assert.That(m_lang.Strata[0].MorphologicalRules.Count, Is.EqualTo(0));
+			AssertSkipped(allo, null);
+		}
+
+		[Test]
+		public void SkippedItem_FormWithNoMorphType()
+		{
+			ILexEntry entry = AddEntry(MoMorphTypeTags.kguidMorphSuffix, "ɯd", "gloss", new SandboxGenericMSA {MsaType = MsaType.kUnclassified, MainPOS = m_verb});
+			entry.LexemeFormOA.MorphTypeRA = null;
+			LoadLanguage();
+
+			Assert.That(m_lang.Strata[0].MorphologicalRules.Count, Is.EqualTo(0));
+			AssertSkipped(entry.LexemeFormOA, null);
+		}
+
+		[Test]
+		public void SkippedItem_StemNameWithNoRegions()
+		{
+			ILexEntry entry = AddEntry(MoMorphTypeTags.kguidMorphBoundStem, "sag", "gloss", new SandboxGenericMSA {MsaType = MsaType.kStem, MainPOS = m_verb});
+			IMoStemName stemName = AddStemName(m_verb, "stemName", new FS());
+			((IMoStemAllomorph) entry.LexemeFormOA).StemNameRA = stemName;
+			LoadLanguage();
+
+			AssertSkipped(stemName, null);
+		}
+
+		[Test]
+		public void SkippedItem_SlotAndTemplateWhoseAffixesAreSkipped()
+		{
+			IMoInflAffixTemplate template = Cache.ServiceLocator.GetInstance<IMoInflAffixTemplateFactory>().Create();
+			m_verb.AffixTemplatesOS.Add(template);
+			template.Name.SetAnalysisDefaultWritingSystem("verbTemplate");
+			IMoInflAffixSlot suffixSlot = AddSlot(template, "suffixSlot", false, false);
+			// "hello" has undefined phonemes, so the only affix of the slot is skipped.
+			ILexEntry entry = AddEntry(MoMorphTypeTags.kguidMorphSuffix, "hello", "gloss", new SandboxGenericMSA {MsaType = MsaType.kInfl, MainPOS = m_verb, Slot = suffixSlot});
+			LoadLanguage();
+
+			Assert.That(m_loadErrors.Count(e => e.Item1 == LoadErrorType.InvalidShape), Is.EqualTo(1));
+			Assert.That(m_lang.Strata[0].AffixTemplates.Count, Is.EqualTo(0));
+			AssertSkipped(suffixSlot, entry.MorphoSyntaxAnalysesOC.First());
+			AssertSkipped(template, suffixSlot);
+			Assert.That(m_skippedItems.Count, Is.EqualTo(2));
+		}
+
+		[Test]
+		public void SkippedItem_AllomorphCoOccurrenceRuleWithSkippedAllomorph()
+		{
+			ILexEntry stemEntry = AddEntry(MoMorphTypeTags.kguidMorphStem, "sag", "gloss1", new SandboxGenericMSA {MsaType = MsaType.kStem});
+			ILexEntry suffixEntry = AddEntry(MoMorphTypeTags.kguidMorphSuffix, "hello", "gloss2", new SandboxGenericMSA {MsaType = MsaType.kUnclassified});
+			IMoAlloAdhocProhib adhocRule = Cache.ServiceLocator.GetInstance<IMoAlloAdhocProhibFactory>().Create();
+			Cache.LanguageProject.MorphologicalDataOA.AdhocCoProhibitionsOC.Add(adhocRule);
+			adhocRule.FirstAllomorphRA = stemEntry.LexemeFormOA;
+			adhocRule.RestOfAllosRS.Add(suffixEntry.LexemeFormOA);
+			LoadLanguage();
+
+			Assert.That(m_lang.AllomorphCoOccurrenceRules.Count, Is.EqualTo(0));
+			AssertSkipped(adhocRule, suffixEntry.LexemeFormOA);
+		}
+
+		[Test]
+		public void SkippedItem_MorphemeCoOccurrenceRuleWithSkippedMorpheme()
+		{
+			ILexEntry stemEntry = AddEntry(MoMorphTypeTags.kguidMorphStem, "sag", "gloss1", new SandboxGenericMSA {MsaType = MsaType.kStem});
+			ILexEntry suffixEntry = AddEntry(MoMorphTypeTags.kguidMorphSuffix, "hello", "gloss2", new SandboxGenericMSA {MsaType = MsaType.kUnclassified});
+			IMoMorphAdhocProhib adhocRule = Cache.ServiceLocator.GetInstance<IMoMorphAdhocProhibFactory>().Create();
+			Cache.LanguageProject.MorphologicalDataOA.AdhocCoProhibitionsOC.Add(adhocRule);
+			adhocRule.FirstMorphemeRA = stemEntry.MorphoSyntaxAnalysesOC.First();
+			adhocRule.RestOfMorphsRS.Add(suffixEntry.MorphoSyntaxAnalysesOC.First());
+			LoadLanguage();
+
+			Assert.That(m_lang.MorphemeCoOccurrenceRules.Count, Is.EqualTo(0));
+			AssertSkipped(adhocRule, suffixEntry.MorphoSyntaxAnalysesOC.First());
+		}
+
+		[Test]
+		public void SkippedItem_AllomorphCoOccurrenceRuleWithSkippedFirstAllomorph()
+		{
+			ILexEntry stemEntry = AddEntry(MoMorphTypeTags.kguidMorphStem, "sag", "gloss1", new SandboxGenericMSA {MsaType = MsaType.kStem});
+			ILexEntry suffixEntry = AddEntry(MoMorphTypeTags.kguidMorphSuffix, "hello", "gloss2", new SandboxGenericMSA {MsaType = MsaType.kUnclassified});
+			IMoAlloAdhocProhib adhocRule = Cache.ServiceLocator.GetInstance<IMoAlloAdhocProhibFactory>().Create();
+			Cache.LanguageProject.MorphologicalDataOA.AdhocCoProhibitionsOC.Add(adhocRule);
+			adhocRule.FirstAllomorphRA = suffixEntry.LexemeFormOA;
+			adhocRule.RestOfAllosRS.Add(stemEntry.LexemeFormOA);
+			LoadLanguage();
+
+			Assert.That(m_lang.AllomorphCoOccurrenceRules.Count, Is.EqualTo(0));
+			AssertSkipped(adhocRule, suffixEntry.LexemeFormOA);
+		}
+
+		[Test]
+		public void SkippedItem_MorphemeCoOccurrenceRuleWithSkippedFirstMorpheme()
+		{
+			ILexEntry stemEntry = AddEntry(MoMorphTypeTags.kguidMorphStem, "sag", "gloss1", new SandboxGenericMSA {MsaType = MsaType.kStem});
+			ILexEntry suffixEntry = AddEntry(MoMorphTypeTags.kguidMorphSuffix, "hello", "gloss2", new SandboxGenericMSA {MsaType = MsaType.kUnclassified});
+			IMoMorphAdhocProhib adhocRule = Cache.ServiceLocator.GetInstance<IMoMorphAdhocProhibFactory>().Create();
+			Cache.LanguageProject.MorphologicalDataOA.AdhocCoProhibitionsOC.Add(adhocRule);
+			adhocRule.FirstMorphemeRA = suffixEntry.MorphoSyntaxAnalysesOC.First();
+			adhocRule.RestOfMorphsRS.Add(stemEntry.MorphoSyntaxAnalysesOC.First());
+			LoadLanguage();
+
+			Assert.That(m_lang.MorphemeCoOccurrenceRules.Count, Is.EqualTo(0));
+			AssertSkipped(adhocRule, suffixEntry.MorphoSyntaxAnalysesOC.First());
 		}
 
 		private XElement TraceWord(string word)
