@@ -64,6 +64,19 @@
 										</span>
 									</li>
 								</xsl:when>
+								<xsl:when test="@type = 'duplicate-boundary-marker'">
+									<li>
+										<xsl:text>The boundary marker "</xsl:text>
+										<xsl:value-of select="Name" />
+										<xsl:text>" has the same representation as a phoneme or another boundary marker and was skipped. </xsl:text>
+										<span style="cursor:pointer; text-decoration:underline">
+											<xsl:attribute name="id">
+												<xsl:value-of select="Hvo"/>
+											</xsl:attribute>
+											<xsl:text>(Click here to see the boundary marker.)</xsl:text>
+										</span>
+									</li>
+								</xsl:when>
 								<xsl:when test="@type = 'invalid-affix-process'">
 									<li>
 										<xsl:text>The </xsl:text>

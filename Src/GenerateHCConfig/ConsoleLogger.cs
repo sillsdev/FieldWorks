@@ -94,6 +94,11 @@ namespace GenerateHCConfig
 			Console.WriteLine("The phoneme \"{0}\" has the same grapheme as another phoneme.", phoneme.Name.BestAnalysisVernacularAlternative.Text);
 		}
 
+		public void DuplicateBoundaryMarker(IPhBdryMarker bdry)
+		{
+			Console.WriteLine("The boundary marker \"{0}\" has the same representation as another boundary marker or phoneme and was skipped.", bdry.Name.BestAnalysisVernacularAlternative.Text);
+		}
+
 		public void InvalidEnvironment(IMoForm form, IPhEnvironment env, string reason, IMoMorphSynAnalysis msa)
 		{
 			Console.WriteLine("The environment \"{0}\" is invalid. Reason: {1}", env.StringRepresentation.Text, reason);
