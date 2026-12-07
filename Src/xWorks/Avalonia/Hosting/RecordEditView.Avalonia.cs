@@ -499,8 +499,7 @@ namespace SIL.FieldWorks.XWorks
 
 			// Viewing parity: honor the same View -> Show Hidden Fields setting legacy DataTree
 			// reads (ShowHiddenFields-{tool}, local settings).
-			var toolName = m_propertyTable.GetStringProperty("currentContentControl", string.Empty);
-			var showHidden = m_propertyTable.GetBoolProperty("ShowHiddenFields-" + toolName, false,
+			var showHidden = m_propertyTable.GetBoolProperty(ShowHiddenFieldsPropertyFor(obj), false,
 				PropertyTable.SettingsGroup.LocalSettings);
 
 			DetailModel detail = null;

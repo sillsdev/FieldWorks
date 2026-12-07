@@ -1611,7 +1611,10 @@ namespace SIL.FieldWorks.XWorks
 					node.LocalizationKey, node.Routing, null, options, form.MorphTypeRA?.Guid.ToString(),
 					isEditable: true, indent: depth,
 					menuId: node.MenuId, contextMenuId: node.ContextMenuId, objectHvo: obj.Hvo,
-					chooserLinks: CreateChooserLinks(node, morphTypes)));
+					chooserLinks: CreateChooserLinks(node, morphTypes))
+				{
+					ValueMenu = EditorKindMap.ChooserValueMenuOf(node.RawEditor)
+				});
 
 				HandlerFor(stableId).Option = optionKey =>
 				{
@@ -1659,7 +1662,10 @@ namespace SIL.FieldWorks.XWorks
 					node.WritingSystem, DetailFieldKind.Chooser, node.EditorClassification, node.AutomationId,
 					node.LocalizationKey, node.Routing, null, options, selected, isEditable: true, indent: depth,
 					menuId: node.MenuId, contextMenuId: node.ContextMenuId, hotlinksId: node.HotlinksId,
-					objectHvo: obj.Hvo, chooserLinks: CreateChooserLinks(node, posList)));
+					objectHvo: obj.Hvo, chooserLinks: CreateChooserLinks(node, posList))
+				{
+					ValueMenu = EditorKindMap.ChooserValueMenuOf(node.RawEditor)
+				});
 
 				HandlerFor(stableId).Option = key =>
 				{
@@ -1708,7 +1714,10 @@ namespace SIL.FieldWorks.XWorks
 					node.WritingSystem, DetailFieldKind.Chooser, node.EditorClassification, node.AutomationId,
 					node.LocalizationKey, node.Routing, null, options, selected, isEditable: true, indent: depth,
 					menuId: node.MenuId, contextMenuId: node.ContextMenuId, hotlinksId: node.HotlinksId,
-					objectHvo: obj.Hvo, chooserLinks: CreateChooserLinks(node, list)));
+					objectHvo: obj.Hvo, chooserLinks: CreateChooserLinks(node, list))
+				{
+					ValueMenu = EditorKindMap.ChooserValueMenuOf(node.RawEditor)
+				});
 
 				var hvo = obj.Hvo;
 				HandlerFor(stableId).Option = key =>
@@ -1756,7 +1765,10 @@ namespace SIL.FieldWorks.XWorks
 					node.WritingSystem, DetailFieldKind.Chooser, node.EditorClassification, node.AutomationId,
 					node.LocalizationKey, node.Routing, null, options, selected, isEditable: true, indent: depth,
 					menuId: node.MenuId, contextMenuId: node.ContextMenuId, hotlinksId: node.HotlinksId,
-					objectHvo: obj.Hvo));
+					objectHvo: obj.Hvo)
+				{
+					ValueMenu = EditorKindMap.ChooserValueMenuOf(node.RawEditor)
+				});
 
 				var hvo = obj.Hvo;
 				HandlerFor(stableId).Option = key =>

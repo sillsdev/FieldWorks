@@ -3,7 +3,6 @@
 // (http://www.gnu.org/licenses/lgpl-2.1.html)
 
 using System.Collections.Generic;
-using System.Xml;
 using NUnit.Framework;
 using SIL.FieldWorks.Common.FwUtils;
 using static SIL.FieldWorks.Common.FwUtils.FwUtils;
@@ -24,8 +23,8 @@ namespace XCore
 		private Mediator m_mediator;
 		private PropertyTable m_propertyTable;
 		private PropertyChangeSpy m_spy;
-		private readonly StubWindow m_window = new StubWindow();
-		private readonly StubWindow m_otherWindow = new StubWindow();
+		private readonly StubMainWindow m_window = new StubMainWindow();
+		private readonly StubMainWindow m_otherWindow = new StubMainWindow();
 		private readonly List<object> m_heard = new List<object>();
 		private readonly List<object> m_heardInOtherWindow = new List<object>();
 
@@ -119,28 +118,6 @@ namespace XCore
 		private void HearInOtherWindow(object newValue)
 		{
 			m_heardInOtherWindow.Add(newValue);
-		}
-
-		/// <summary>A main window as far as the property table and Pub/Sub can tell.</summary>
-		private sealed class StubWindow : IxWindow
-		{
-			public Mediator Mediator => null;
-			public PropertyTable PropTable => null;
-			public void SuspendIdleProcessing() { }
-			public void ResumeIdleProcessing() { }
-			public void SuspendWindowSizePersistence() { }
-			public void ResumeWindowSizePersistence() { }
-		}
-
-		/// <summary>Records every OnPropertyChanged name the Mediator delivers.</summary>
-		private sealed class PropertyChangeSpy : IxCoreColleague
-		{
-			public List<string> Names { get; } = new List<string>();
-			public void Init(Mediator mediator, PropertyTable propertyTable, XmlNode configurationParameters) { }
-			public IxCoreColleague[] GetMessageTargets() => new IxCoreColleague[] { this };
-			public bool ShouldNotCall => false;
-			public int Priority => (int)ColleaguePriority.Medium;
-			public void OnPropertyChanged(string name) => Names.Add(name);
 		}
 	}
 }

@@ -24,6 +24,8 @@ using System;
 using System.Xml;
 using System.Windows.Forms;
 using System.Diagnostics;
+using SIL.FieldWorks.Common.FwUtils;
+using static SIL.FieldWorks.Common.FwUtils.FwUtils;
 using SIL.Utils;
 
 namespace XCore
@@ -412,7 +414,21 @@ namespace XCore
 			if (CommandAuthority?.ToggleProperty(BoolPropertyName) == true)
 				return;
 			//toggle our value
-			m_propertyTable.SetProperty(BoolPropertyName, !BoolPropertyValue, PropertyTableGroup, true);
+			var publishesToggle = PublishesToggle(BoolPropertyName);
+			var newValue = !BoolPropertyValue;
+			var changed = m_propertyTable.SetProperty(BoolPropertyName, newValue, PropertyTableGroup, !publishesToggle);
+			if (changed && publishesToggle)
+			{
+				Publisher.Publish(new PublisherParameterObject(PropertyConstants.PropertyChanged(BoolPropertyName),
+					newValue, m_propertyTable.GetWindow()));
+			}
+		}
+
+		// Whether the listeners of this property hear of a toggle through Pub/Sub.
+		private static bool PublishesToggle(string propertyName)
+		{
+			return propertyName == PropertyConstants.ShowHiddenFields
+				|| propertyName.StartsWith(PropertyConstants.ShowHiddenFieldsSpecificPrefix, StringComparison.Ordinal);
 		}
 
 		/// <summary>

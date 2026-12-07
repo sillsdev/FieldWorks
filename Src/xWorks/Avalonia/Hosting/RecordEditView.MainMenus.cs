@@ -8,6 +8,7 @@ using System.Windows.Forms;
 using SIL.FieldWorks.Common.DetailRules;
 using SIL.FieldWorks.Common.FwAvalonia.Detail;
 using SIL.FieldWorks.Common.FwUtils;
+using static SIL.FieldWorks.Common.FwUtils.FwUtils;
 using SIL.LCModel;
 using SIL.Reporting;
 using XCore;
@@ -239,12 +240,19 @@ namespace SIL.FieldWorks.XWorks
 
 		// Whether this tool shows hidden fields, the check mark of View > Show Hidden Fields.
 		private bool IsShowingHiddenFields()
-			=> m_propertyTable.GetBoolProperty(PropertyConstants.ShowHiddenFieldsSpecificPrefix + CurrentTool, false,
-				PropertyTable.SettingsGroup.LocalSettings);
+			=> m_propertyTable.GetBoolProperty(ShowHiddenFieldsProperty, false, PropertyTable.SettingsGroup.LocalSettings);
 
-		// Flips this tool's own Show Hidden Fields setting, as its pane-bar item does.
+		// Flips the Show Hidden Fields setting the shown record follows, as its pane-bar item
+		// does, and tells the window's listeners.
 		private void ToggleShowHiddenFields()
-			=> m_propertyTable.SetProperty(PropertyConstants.ShowHiddenFieldsSpecificPrefix + CurrentTool,
-				!IsShowingHiddenFields(), PropertyTable.SettingsGroup.LocalSettings, true);
+		{
+			var property = ShowHiddenFieldsProperty;
+			var showHiddenFields = !IsShowingHiddenFields();
+			if (m_propertyTable.SetProperty(property, showHiddenFields, PropertyTable.SettingsGroup.LocalSettings, false))
+			{
+				Publisher.Publish(new PublisherParameterObject(PropertyConstants.PropertyChanged(property),
+					showHiddenFields, m_propertyTable.GetWindow()));
+			}
+		}
 	}
 }

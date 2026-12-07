@@ -48,7 +48,7 @@ namespace SIL.FieldWorks.XWorks
 	}
 
 	/// <summary>
-	/// The native authority for the per-item menu of a reference-vector row: the Show-in-tool
+	/// The native authority for the per-item menu of a reference row: the Show-in-tool
 	/// jumps of the clicked item, the two anthropology-category filter jumps, the two
 	/// dictionary-visibility marks of a complex form, and Move Left / Move Right; on an
 	/// environment item, the jump, Describe Error and the five inserts into the item's editor.
