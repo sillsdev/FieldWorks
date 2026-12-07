@@ -1590,6 +1590,9 @@ namespace SIL.FieldWorks.WordWorks.Parser
 			phonemeSet.BoundaryMarkersOC.Remove(GetBdry(LangProjectTags.kguidPhRuleMorphBdry));
 			AddBdry(LangProjectTags.kguidPhRuleMorphBdry, "=");
 			AddBdry(Guid.NewGuid(), "+");
+			ILexEntry entry = AddEntry(MoMorphTypeTags.kguidMorphSuffix, "\u026fd", "gloss", new SandboxGenericMSA {MsaType = MsaType.kUnclassified});
+			var allo = (IMoAffixAllomorph) entry.LexemeFormOA;
+			allo.PhoneEnvRC.Add(AddEnvironment("/ #[C] _ [C]"));
 			LoadLanguage();
 
 			// the rules insert a literal "+", so the morpheme boundary stays the "+" definition
@@ -1597,6 +1600,10 @@ namespace SIL.FieldWorks.WordWorks.Parser
 			CharacterDefinition cd;
 			Assert.That(m_lang.Strata[0].CharacterDefinitionTable.TryGetValue("+", out cd), Is.True);
 			Assert.That(m_lang.Strata[0].CharacterDefinitionTable.Contains("="), Is.True);
+
+			// a broken morpheme boundary (the system "=") would show up as "=" in PrefixNull
+			var rule = (AffixProcessRule) m_lang.Strata[0].MorphologicalRules[0];
+			Assert.That(rule.Allomorphs[0].Lhs.Select(p => p.ToString()), Is.EqualTo(new[] {PrefixNull + ConsFS + SuffixNull}));
 		}
 
 		private IPhBdryMarker RecreateMorphBdryAfterCustomMarker(string customRep)
