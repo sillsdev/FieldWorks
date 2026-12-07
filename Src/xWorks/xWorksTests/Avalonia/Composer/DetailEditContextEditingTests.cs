@@ -1563,7 +1563,7 @@ namespace SIL.FieldWorks.XWorks
 		}
 
 		// LT-22844: AlternateForms names no ghost field and can create nothing, so it has no
-		// prompt row; SubSenses names none either but types a gloss into a new sense.
+		// prompt row; Subsenses names none either but types a gloss into a new sense.
 		[Test]
 		public void Compose_AnEmptyListWithNoGhostField_HasNoPromptRow_UnlessTypingCanCreate()
 		{
@@ -1581,7 +1581,7 @@ namespace SIL.FieldWorks.XWorks
 			=> composed.Model.Fields.FirstOrDefault(f => f.Field == "Examples"
 				&& f.StableId.EndsWith(DetailField.GhostStableIdSuffix) && f.ObjectHvo == sense.Hvo);
 
-		// The layout gives SubSenses no ghost= attribute; LT-22690 approves its ghost row.
+		// The layout gives Subsenses no ghost= attribute; LT-22690 approves its ghost row.
 		private static DetailField SubsenseGhost(ComposedDetail composed, ILexSense sense)
 			=> composed.Model.Fields.FirstOrDefault(f => f.Field == "Senses"
 				&& f.StableId.EndsWith(DetailField.GhostStableIdSuffix) && f.ObjectHvo == sense.Hvo);
@@ -1742,13 +1742,24 @@ namespace SIL.FieldWorks.XWorks
 				Has.All.Empty, "the text the user cleared is not saved by the outer task");
 		}
 
+		// LT-22902: the label comes from the LexSense layout and matches the rest of the UI's
+		// "Subsenses".
+		[Test]
+		public void Compose_GhostSubsense_IsLabelledSubsenses()
+		{
+			var ghost = SubsenseGhost(DetailComposer.Compose(m_entry, Cache), m_entry.SensesOS[0]);
+
+			Assert.That(ghost, Is.Not.Null, "precondition: a sense with no subsenses shows the prompt row");
+			Assert.That(ghost.Label, Is.EqualTo("Subsenses"));
+		}
+
 		[Test]
 		public void Compose_GhostSubsense_TypingCreatesASubsense_WithTheTypedGloss()
 		{
 			var sense = m_entry.SensesOS[0];
 			var composed = DetailComposer.Compose(m_entry, Cache);
 			var ghost = SubsenseGhost(composed, sense);
-			Assert.That(ghost, Is.Not.Null, "a sense with no subsenses shows the SubSenses ghost row");
+			Assert.That(ghost, Is.Not.Null, "a sense with no subsenses shows the Subsenses ghost row");
 			Assert.That(ghost.IsEditable, Is.True);
 			var stepsBefore = Cache.ActionHandlerAccessor.UndoableSequenceCount;
 
@@ -1771,7 +1782,7 @@ namespace SIL.FieldWorks.XWorks
 			Cache.ActionHandlerAccessor.Undo();
 			Assert.That(sense.SensesOS.Count, Is.Zero, "one undo removes the subsense");
 			Assert.That(SubsenseGhost(DetailComposer.Compose(m_entry, Cache), sense), Is.Not.Null,
-				"after the undo the sense shows its SubSenses ghost row again");
+				"after the undo the sense shows its Subsenses ghost row again");
 		}
 
 		// Conditional display: the real shipped variant/complex-form

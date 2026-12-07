@@ -162,7 +162,7 @@ namespace SIL.FieldWorks.XWorks
 			"Delete Relation",
 			"Add Reference",
 			"Edit Reference Set Details",
-			"== mnuDataTree-Subsenses on SubSenses (Senses)",
+			"== mnuDataTree-Subsenses on Subsenses (Senses)",
 			"Insert Subsense",
 			"== mnuDataTree-VariantForms on Variants ()",
 			"Insert Variant",
