@@ -284,21 +284,39 @@ namespace SIL.PcPatrBrowser
 
 		private void InitMenuItems()
 		{
-#if DoesNotWorkForSomeReason
-			miFileOpenAna.Shortcut = Shortcut.CtrlO;
-
-			miSentenceFirst.Shortcut = Shortcut.CtrlF;
-			miSentencePrevious.Shortcut = Shortcut.CtrlP;
-			miSentenceNext.Shortcut = Shortcut.CtrlN;
+			//miFileOpenAna.Shortcut = Shortcut.CtrlO;
+			miSentenceFirst.Shortcut = Shortcut.Ctrl1;
+			miSentenceFirst.ShowShortcut = true;
+			miSentencePrevious.Shortcut = Shortcut.AltUpArrow;
+			miSentencePrevious.ShowShortcut = true;
+			miSentenceNext.Shortcut = Shortcut.AltDownArrow;
+			miSentenceNext.ShowShortcut = true;
 			miSentenceLast.Shortcut = Shortcut.CtrlL;
+			miSentenceLast.ShowShortcut = true;
 			miSentenceGoTo.Shortcut = Shortcut.CtrlG;
+			miSentenceGoTo.ShowShortcut = true;
 
-			miParseFirst.Shortcut = Shortcut.CtrlShiftF;
-			miParsePrevious.Shortcut = Shortcut.CtrlShiftP;
-			miParseNext.Shortcut = Shortcut.CtrlShiftN;
+			miParseFirst.Shortcut = Shortcut.CtrlShift1;
+			miParseFirst.ShowShortcut = true;
+			miParsePrevious.Shortcut = Shortcut.AltLeftArrow;
+			miParsePrevious.ShowShortcut = true;
+			miParseNext.Shortcut = Shortcut.AltRightArrow;
+			miParseNext.ShowShortcut = true;
 			miParseLast.Shortcut = Shortcut.CtrlShiftL;
+			miParseLast.ShowShortcut = true;
 			miParserGoTo.Shortcut = Shortcut.CtrlShiftG;
-#endif
+			miParserGoTo.ShowShortcut = true;
+
+			miUseThisParse.Shortcut = Shortcut.CtrlU;
+			miUseThisParse.ShowShortcut = true;
+			miUseThisParseNextSentence.Shortcut = Shortcut.CtrlShiftU;
+			miUseThisParseNextSentence.ShowShortcut = true;
+
+			miDisambiguateInFLEx.Shortcut = Shortcut.CtrlD;
+			miDisambiguateInFLEx.ShowShortcut = true;
+
+			miSaveForTreeTran.Shortcut = Shortcut.CtrlT;
+			miSaveForTreeTran.ShowShortcut = true;
 		}
 
 		private void InitToolBar()
@@ -1124,25 +1142,25 @@ namespace SIL.PcPatrBrowser
 			//
 			this.tbbtnFirstSentence.ImageIndex = 1;
 			this.tbbtnFirstSentence.Name = "tbbtnFirstSentence";
-			this.tbbtnFirstSentence.ToolTipText = "First Sentence";
+			this.tbbtnFirstSentence.ToolTipText = "First Sentence (Ctrl+1)";
 			//
 			// tbbtnPreviousSentence
 			//
 			this.tbbtnPreviousSentence.ImageIndex = 2;
 			this.tbbtnPreviousSentence.Name = "tbbtnPreviousSentence";
-			this.tbbtnPreviousSentence.ToolTipText = "Previous Sentence";
+			this.tbbtnPreviousSentence.ToolTipText = "Previous Sentence (Alt+Up)";
 			//
 			// tbbtnNextSentence
 			//
 			this.tbbtnNextSentence.ImageIndex = 3;
 			this.tbbtnNextSentence.Name = "tbbtnNextSentence";
-			this.tbbtnNextSentence.ToolTipText = "Next Sentence";
+			this.tbbtnNextSentence.ToolTipText = "Next Sentence (Alt+Down)";
 			//
 			// tbbtnLastSentence
 			//
 			this.tbbtnLastSentence.ImageIndex = 4;
 			this.tbbtnLastSentence.Name = "tbbtnLastSentence";
-			this.tbbtnLastSentence.ToolTipText = "Last Sentence";
+			this.tbbtnLastSentence.ToolTipText = "Last Sentence (Ctrl+L)";
 			//
 			// tbbtnSeparator
 			//
@@ -1153,31 +1171,31 @@ namespace SIL.PcPatrBrowser
 			//
 			this.tbbtnFirstParse.ImageIndex = 5;
 			this.tbbtnFirstParse.Name = "tbbtnFirstParse";
-			this.tbbtnFirstParse.ToolTipText = "First Parse";
+			this.tbbtnFirstParse.ToolTipText = "First Parse (Crl+Shift+1)";
 			//
 			// tbbtnPreviousParse
 			//
 			this.tbbtnPreviousParse.ImageIndex = 6;
 			this.tbbtnPreviousParse.Name = "tbbtnPreviousParse";
-			this.tbbtnPreviousParse.ToolTipText = "Previous Parse";
+			this.tbbtnPreviousParse.ToolTipText = "Previous Parse (Alt+Left)";
 			//
 			// tbbtnNextParse
 			//
 			this.tbbtnNextParse.ImageIndex = 7;
 			this.tbbtnNextParse.Name = "tbbtnNextParse";
-			this.tbbtnNextParse.ToolTipText = "Next Parse";
+			this.tbbtnNextParse.ToolTipText = "Next Parse (Alt+Right)";
 			//
 			// tbbtnLastParse
 			//
 			this.tbbtnLastParse.ImageIndex = 8;
 			this.tbbtnLastParse.Name = "tbbtnLastParse";
-			this.tbbtnLastParse.ToolTipText = "Last Parse";
+			this.tbbtnLastParse.ToolTipText = "Last Parse (Ctrl+Shift+L)";
 			//
 			// tbbtnUseThisParse
 			//
 			this.tbbtnUseThisParse.ImageIndex = 9;
 			this.tbbtnUseThisParse.Name = "tbbtnUseThisParse";
-			this.tbbtnUseThisParse.ToolTipText = "Use This Parse";
+			this.tbbtnUseThisParse.ToolTipText = "Use This Parse (Ctrl+U)";
 			//
 			// tbbtnSeparator4
 			//
@@ -1189,13 +1207,13 @@ namespace SIL.PcPatrBrowser
 			this.tbbtnSaveForTreeTran.ImageIndex = 10;
 			this.tbbtnSaveForTreeTran.Name = "tbbtnSaveForTreeTran";
 			this.tbbtnSaveForTreeTran.Style = System.Windows.Forms.ToolBarButtonStyle.ToggleButton;
-			this.tbbtnSaveForTreeTran.ToolTipText = "Save for TreeTran";
+			this.tbbtnSaveForTreeTran.ToolTipText = "Save for TreeTran (Ctrl+T)";
 			//
 			// tbbtnDisambiguateInFLEx
 			//
 			this.tbbtnDisambiguateInFLEx.ImageIndex = 11;
 			this.tbbtnDisambiguateInFLEx.Name = "tbbtnDisambiguateInFLEx";
-			this.tbbtnDisambiguateInFLEx.ToolTipText = "Disambiguate in FLEx";
+			this.tbbtnDisambiguateInFLEx.ToolTipText = "Disambiguate in FLEx (Ctrl+D)";
 			//
 			// PcPatrBrowserApp
 			//
