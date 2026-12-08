@@ -47,7 +47,7 @@ namespace SIL.FieldWorks.XWorks
 		private const string Word2010Namespace = "http://schemas.microsoft.com/office/word/2010/wordml";
 
 		private ReadOnlyPropertyTable _propertyTable;
-		public static bool IsBidi { get; private set; }
+		public static bool IsBidi { get; internal set; }
 		private static MasterDocFragment MasterFragment { get; set; }
 
 		public LcmWordGenerator(LcmCache cache)
@@ -213,8 +213,8 @@ namespace SIL.FieldWorks.XWorks
 				var lastParSectProps = new SectionProperties(
 					new HeaderReference() { Id = WordStylesGenerator.PageHeaderIdEven, Type = HeaderFooterValues.Even },
 					new HeaderReference() { Id = WordStylesGenerator.PageHeaderIdOdd, Type = HeaderFooterValues.Default },
-					new Columns() { EqualWidth = true, ColumnCount = 2 },
-					new SectionType() { Val = SectionMarkValues.Continuous }
+					new SectionType() { Val = SectionMarkValues.Continuous },
+					new Columns() { EqualWidth = true, ColumnCount = 2 }
 				);
 				if (IsBidi)
 				{
@@ -225,14 +225,14 @@ namespace SIL.FieldWorks.XWorks
 					docLastParagraph.ParagraphProperties.Append(lastParSectProps);
 				else
 				{
-					docLastParagraph.Append(new ParagraphProperties());
+					docLastParagraph.ParagraphProperties = new ParagraphProperties();
 					docLastParagraph.ParagraphProperties.Append(lastParSectProps);
 				}
 
 				// Adding 2 column section properties without headers as doc's last child.
 				var lastChildSectProps = new SectionProperties(
-					new Columns() { EqualWidth = true, ColumnCount = 2 },
-					new SectionType() { Val = SectionMarkValues.Continuous }
+					new SectionType() { Val = SectionMarkValues.Continuous },
+					new Columns() { EqualWidth = true, ColumnCount = 2 }
 				);
 				if (IsBidi)
 				{
@@ -295,6 +295,7 @@ namespace SIL.FieldWorks.XWorks
 					settingsPart = AddDocSettingsPartToPackage(MasterFragment.DocFrag);
 
 					settingsPart.Settings = new WP.Settings(
+						new EvenAndOddHeaders(),    // Use different page headers for the even and odd pages.
 						new Compatibility(
 							new CompatibilitySetting()
 							{
@@ -310,8 +311,7 @@ namespace SIL.FieldWorks.XWorks
 								Name = CompatSettingNameValues.OverrideTableStyleFontSizeAndJustification,
 								Val = new StringValue("0"),
 								Uri = new StringValue("http://schemas.microsoft.com/office/word")
-							},
-							new EvenAndOddHeaders()    // Use different page headers for the even and odd pages.
+							}
 
 							// If in the future, if we find that certain style items are different in different versions of word,
 							// it may help to specify more compatibility settings.
@@ -439,8 +439,8 @@ namespace SIL.FieldWorks.XWorks
 						var sectProps2 = new SectionProperties(
 							new HeaderReference() { Id = WordStylesGenerator.PageHeaderIdEven, Type = HeaderFooterValues.Even },
 							new HeaderReference() { Id = WordStylesGenerator.PageHeaderIdOdd, Type = HeaderFooterValues.Default },
-							new Columns() { EqualWidth = true, ColumnCount = 2 },
-							new SectionType() { Val = SectionMarkValues.Continuous }
+							new SectionType() { Val = SectionMarkValues.Continuous },
+							new Columns() { EqualWidth = true, ColumnCount = 2 }
 						);
 						// Set the section to BiDi so the columns are displayed right to left.
 						if (IsBidi)
@@ -466,8 +466,8 @@ namespace SIL.FieldWorks.XWorks
 					var sectProps1 = new SectionProperties(
 						new HeaderReference() { Id = WordStylesGenerator.PageHeaderIdEven, Type = HeaderFooterValues.Even },
 						new HeaderReference() { Id = WordStylesGenerator.PageHeaderIdOdd, Type = HeaderFooterValues.Default },
-						new Columns() { EqualWidth = true, ColumnCount = 1 },
-						new SectionType() { Val = SectionMarkValues.Continuous }
+						new SectionType() { Val = SectionMarkValues.Continuous },
+						new Columns() { EqualWidth = true, ColumnCount = 1 }
 					);
 					// Set the section to BiDi so the columns are displayed right to left.
 					if (IsBidi)
@@ -1560,7 +1560,7 @@ namespace SIL.FieldWorks.XWorks
 				{
 					if (tableRun.RunProperties != null)
 					{
-						tableRun.RunProperties.Append(new WP.Bold());
+						tableRun.RunProperties.Bold = new WP.Bold();
 					}
 					else
 					{
@@ -1645,6 +1645,15 @@ namespace SIL.FieldWorks.XWorks
 
 			// TableProperties MUST be first, so prepend them.
 			wordWriter.CurrentTable.PrependChild(tblProp);
+
+			// A table needs a grid with an entry for each column. The entries give no width,
+			// which leaves the column widths to be fitted to the content.
+			var tableGrid = new WP.TableGrid();
+			for (int column = 0; column < wordWriter.TableColumns; column++)
+			{
+				tableGrid.Append(new WP.GridColumn());
+			}
+			wordWriter.CurrentTable.InsertAfter(tableGrid, tblProp);
 
 			wordWriter.TableColumns = 0;
 			wordWriter.TableTitleContent = null;
@@ -2107,22 +2116,22 @@ namespace SIL.FieldWorks.XWorks
 					{
 						if (!string.IsNullOrEmpty(style))
 						{
-							para.Append(new Run(new SimpleField()
+							para.Append(new SimpleField()
 							{
 								Instruction = "STYLEREF \"" + style + "\" \\* MERGEFORMAT"
-							}));
+							});
 						}
 					}
 				}
 
 				para.Append(new WP.Run(new WP.TabChar()));
 				// Add the page number to the header.
-				para.Append(new WP.Run(new SimpleField() { Instruction = "PAGE" }));
+				para.Append(new SimpleField() { Instruction = "PAGE" });
 			}
 			else
 			{
 				// Add the page number to the header.
-				para.Append(new WP.Run(new SimpleField() { Instruction = "PAGE" }));
+				para.Append(new SimpleField() { Instruction = "PAGE" });
 				para.Append(new WP.Run(new WP.TabChar()));
 				if (guidewordStyles != null)
 				{
@@ -2131,10 +2140,10 @@ namespace SIL.FieldWorks.XWorks
 					{
 						if (!string.IsNullOrEmpty(style))
 						{
-							para.Append(new WP.Run(new SimpleField()
+							para.Append(new SimpleField()
 							{
 								Instruction = "STYLEREF \"" + style + "\" \\l \\* MERGEFORMAT"
-							}));
+							});
 						}
 					}
 				}
@@ -2621,9 +2630,9 @@ namespace SIL.FieldWorks.XWorks
 											uniqueId = numberingFirstNumUniqueId.Value;
 										}
 
-										paraProps.Append(new NumberingProperties(
+										paraProps.NumberingProperties = new NumberingProperties(
 											new NumberingLevelReference() { Val = 0 },
-											new NumberingId() { Val = uniqueId }));
+											new NumberingId() { Val = uniqueId });
 										firstParagraph = false;
 									}
 								}
@@ -2677,9 +2686,9 @@ namespace SIL.FieldWorks.XWorks
 			else if (WordNumberingFormat(numScheme).HasValue)
 			{
 				string numberString = bulletInfo.m_textBefore + "%1" + bulletInfo.m_textAfter;
-				abstractLevel = new Level(new NumberingFormat() { Val = WordNumberingFormat(numScheme).Value },
-					new LevelText() { Val = numberString },
-					new StartNumberingValue() { Val = bulletInfo.m_start })
+				abstractLevel = new Level(new StartNumberingValue() { Val = bulletInfo.m_start },
+					new NumberingFormat() { Val = WordNumberingFormat(numScheme).Value },
+					new LevelText() { Val = numberString })
 					{ LevelIndex = 0 };
 			}
 

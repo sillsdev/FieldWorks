@@ -17,6 +17,7 @@ using Avalonia.Media;
 using Avalonia.VisualTree;
 using SIL.FieldWorks.Common.FwAvalonia;
 using SIL.FieldWorks.Common.FwAvalonia.Seams;
+using SIL.FieldWorks.Common.FwAvalonia.ViewDefinition;
 
 namespace SIL.FieldWorks.Common.FwAvalonia.Detail
 {
@@ -727,7 +728,7 @@ namespace SIL.FieldWorks.Common.FwAvalonia.Detail
 						await CopySelectionAsync(box, currentRich, clipboard);
 					copyItem.Click += copyClick;
 
-					var contextMenu = new MenuFlyout();
+					var contextMenu = DetailMenuFlyout.Configure(new MenuFlyout());
 					_teardown.Add(PopupReporting.Wire(contextMenu));
 					contextMenu.Items.Add(copyItem);
 					var richTextOps = new[] { styleMenuItem, wsMenuItem, linkMenuItem, orcDeleteMenuItem }
@@ -750,8 +751,10 @@ namespace SIL.FieldWorks.Common.FwAvalonia.Detail
 				// swapping to the editable box on focus; a uniform value renders the bare box.
 				var valueContent = CreateValueContentWithFontSwap(field, automationId, wsKey, box,
 					currentRich, !valueIsReadOnly, valueStop);
-
 				var rowPanel = CreateRowPanel(abbrev, valueContent, showWritingSystemAbbreviation, wsAbbrevColumnWidth);
+				// Either menu then belongs to the field that was right-clicked; a bridged row's
+				// abbreviation raises its menu too.
+				_teardown.Add(DetailMenuFlyout.FocusOnRightPress(hasBridge ? rowPanel : valueContent, box));
 				// The whole row opens the in-string menu. The box's tunnelling handler wins
 				// inside the value.
 				if (hasBridge)
@@ -1109,25 +1112,31 @@ namespace SIL.FieldWorks.Common.FwAvalonia.Detail
 	/// <see cref="DetailChooserLink"/>), a hover-revealed CONFIGURE gear sits after the value and
 	/// directly dispatches the host jump (<see cref="DetailGearChrome"/>) -- it never opens the
 	/// options. Rows without a resolvable list editor draw no gear.
+	/// A right-click or the context-menu key opens what <see cref="DetailField.ValueMenu"/>
+	/// names: the picker on a combo row, else the host's item menu for the row. A right press
+	/// focuses the chooser, so the context-menu key afterwards opens on this row.
 	/// </summary>
 	public sealed class FwChooserField : Button, IHoverAffordanceProvider, IDisposable
 	{
 		private string _selectedKey;
 		private readonly TextBlock _valueText;
 		private readonly Button _gear;
-		// Teardown for the gear click and picker subscriptions so a recycled chooser cell releases the
-		// closures it wired and drops its option flyout. Empty for read-only rows.
+		// Teardown for the input and picker subscriptions so a recycled chooser cell releases the
+		// closures it wired and drops its option flyout.
 		private readonly List<Action> _teardown = new List<Action>();
 		private bool _disposed;
 
 		/// <param name="gestureCompleted">Raised after a pick that actually staged, so the host
 		/// commits it as one undoable step. Null for a read-only row.</param>
+		/// <param name="menuRequested">The host bridge that shows the chosen item's menu on a
+		/// reference row; null shows none.</param>
 		public FwChooserField(
 			DetailField field,
 			string automationId,
 			IDetailEditContext editContext,
 			Action<DetailLinkRequest> linkRequested = null,
-			Action gestureCompleted = null)
+			Action gestureCompleted = null,
+			Action<DetailMenuRequest> menuRequested = null)
 		{
 			_selectedKey = field.SelectedOptionKey;
 			Padding = FwAvaloniaDensity.EditorPadding;
@@ -1168,6 +1177,12 @@ namespace SIL.FieldWorks.Common.FwAvalonia.Detail
 			// The gear (and only the gear) hides until hover; the button itself is a hover source.
 			// The detail view widens the hover surface to the whole row (label included).
 			HoverReveal.Attach(new Control[] { this }, HoverAffordances);
+
+			WireFocusOnRightPress();
+			if (field.ValueMenu == ChooserValueMenu.Picker)
+				WirePickerOnContextRequest();
+			else if (menuRequested != null)
+				WireValueMenu(field, menuRequested);
 
 			if (editContext == null || !field.IsEditable)
 				return;
@@ -1216,6 +1231,92 @@ namespace SIL.FieldWorks.Common.FwAvalonia.Detail
 			});
 		}
 
+		// A right press focuses the chooser, so a menu or picker it opens hands focus back to
+		// this row when closed by Esc or by a click that focuses nothing.
+		private void WireFocusOnRightPress()
+		{
+			EventHandler<PointerPressedEventArgs> rightPress = (s, e) =>
+			{
+				if (e.GetCurrentPoint(this).Properties.IsRightButtonPressed && !IsFocused)
+					Focus(NavigationMethod.Pointer);
+			};
+			AddHandler(PointerPressedEvent, rightPress, RoutingStrategies.Tunnel);
+			_teardown.Add(() => RemoveHandler(PointerPressedEvent, rightPress));
+		}
+
+		// A combo row: the context-menu gesture opens the picker, as a left click does. A
+		// read-only row has no picker and shows nothing.
+		private void WirePickerOnContextRequest()
+		{
+			EventHandler<ContextRequestedEventArgs> openPicker = (s, e) =>
+			{
+				if (Flyout == null)
+					return;
+				Flyout.ShowAt(this);
+				e.Handled = true;
+			};
+			AddHandler(ContextRequestedEvent, openPicker);
+			_teardown.Add(() => RemoveHandler(ContextRequestedEvent, openPicker));
+		}
+
+		// A reference row: the context-menu gesture opens the item menu, and a Ctrl+click runs
+		// its default jump instead of opening the picker. A row whose menu is the chosen
+		// item's does neither while it is empty.
+		private void WireValueMenu(DetailField field, Action<DetailMenuRequest> menuRequested)
+		{
+			var chosen = new ChosenItem(this);
+			Func<bool> hasMenu = () => field.ValueMenu == ChooserValueMenu.RowObject
+				|| !string.IsNullOrEmpty(_selectedKey);
+			EventHandler<ContextRequestedEventArgs> itemMenu = (s, e) =>
+			{
+				if (!hasMenu())
+					return;
+				menuRequested(DetailMenuRequest.FromContextRequested(this, e, field,
+					DetailMenuKind.ItemMenu, chosen));
+				e.Handled = true;
+			};
+			// Tunnel, so the press is taken before the button's own handling starts a click.
+			EventHandler<PointerPressedEventArgs> ctrlClick = (s, e) =>
+			{
+				if (!hasMenu() || IsOnGear(e.Source)
+					|| !e.GetCurrentPoint(this).Properties.IsLeftButtonPressed
+					|| !e.KeyModifiers.HasFlag(KeyModifiers.Control))
+				{
+					return;
+				}
+				menuRequested(DetailMenuRequest.FromDefaultActivation(this, field, chosen));
+				e.Handled = true;
+			};
+			AddHandler(ContextRequestedEvent, itemMenu);
+			AddHandler(PointerPressedEvent, ctrlClick, RoutingStrategies.Tunnel);
+			_teardown.Add(() =>
+			{
+				RemoveHandler(ContextRequestedEvent, itemMenu);
+				RemoveHandler(PointerPressedEvent, ctrlClick);
+			});
+		}
+
+		private bool IsOnGear(object source)
+			=> _gear != null && source is Visual visual
+				&& (ReferenceEquals(visual, _gear) || _gear.IsVisualAncestorOf(visual));
+
+		// The chosen item as a menu request carries it. The row's Items are a vector's, so a
+		// chooser's item has no index there.
+		private sealed class ChosenItem : IDetailItemSelection
+		{
+			private readonly FwChooserField _chooser;
+
+			public ChosenItem(FwChooserField chooser)
+			{
+				_chooser = chooser;
+			}
+
+			public string SelectedItemKey
+				=> string.IsNullOrEmpty(_chooser._selectedKey) ? null : _chooser._selectedKey;
+
+			public int SelectedItemIndex => -1;
+		}
+
 		// Only the empty row fills its cell; once it has text, the text is the target.
 		private void ApplyEmptyValueWidth()
 			=> HorizontalAlignment = string.IsNullOrEmpty(_valueText.Text)
@@ -1227,8 +1328,8 @@ namespace SIL.FieldWorks.Common.FwAvalonia.Detail
 		public int AttachedHandlerCount => _teardown.Count;
 
 		/// <summary>
-		/// Detaches the picker subscriptions and drops the option flyout so a recycled chooser cell does
-		/// not retain its closures. Idempotent; a no-op for read-only chooser rows (none wired).
+		/// Detaches the input and picker subscriptions and drops the option flyout so a recycled
+		/// chooser cell does not retain its closures. Idempotent.
 		/// </summary>
 		public void Dispose()
 		{
@@ -1372,9 +1473,11 @@ namespace SIL.FieldWorks.Common.FwAvalonia.Detail
 		// slot, whichever was last pressed or focused; null on a row of read-only items.
 		private TextBox _currentEditor;
 		// While a menu gesture is in progress the editors do not commit on losing focus, since
-		// the menu itself takes it; the gesture's end returns focus when that happened.
+		// the menu itself takes it; the gesture's end returns focus, or runs the held commit.
 		private bool _menuGestureActive;
 		private bool _refocusAfterGesture;
+		private Action _heldCommit;
+		private Func<bool> _endDismissWatch;
 		// How many item menus are open; the current item stays highlighted while one is.
 		private int _itemMenusOpen;
 		// Teardown for the per-item select/Remove handlers, the add picker's subscriptions, the
@@ -1604,7 +1707,7 @@ namespace SIL.FieldWorks.Common.FwAvalonia.Detail
 					};
 					removeItem.Click += removeClick;
 					var itemText = text;
-					var itemMenu = new MenuFlyout { Items = { removeItem } };
+					var itemMenu = DetailMenuFlyout.Configure(new MenuFlyout { Items = { removeItem } });
 					itemText.ContextFlyout = itemMenu;
 					// A rebuild under the Remove menu dismisses it, like any other popup.
 					var itemMenuTeardown = PopupReporting.Wire(itemMenu);
@@ -1946,24 +2049,32 @@ namespace SIL.FieldWorks.Common.FwAvalonia.Detail
 		{
 			_menuGestureActive = true;
 			_refocusAfterGesture = HasTextEditor && _currentEditor.IsFocused;
+			_endDismissWatch?.Invoke();
+			_endDismissWatch = DetailMenuFlyout.WatchForDismissingPress(HasTextEditor ? _currentEditor : null);
 			PaintSelection();
 		}
 
 		/// <summary>
 		/// Ends the menu gesture; focus returns to the editor when the menu took it, it held
-		/// focus when the gesture began, or a command wrote to it. That holds for a menu
-		/// dismissed by a click elsewhere too: the dismissing click reaches nothing, as under a
-		/// WinForms context menu, so the editor is still where the user was.
+		/// focus when the gesture began, or a command wrote to it. A click that dismissed the
+		/// menu and focused another control keeps that focus, and the editor commits as it
+		/// would have on losing focus to that click.
 		/// </summary>
 		public void EndMenuGesture()
 		{
 			if (!_menuGestureActive)
 				return;
 			_menuGestureActive = false;
-			var refocus = _refocusAfterGesture;
+			var focusedElsewhere = _endDismissWatch?.Invoke() ?? false;
+			_endDismissWatch = null;
+			var heldCommit = _heldCommit;
+			_heldCommit = null;
+			var refocus = _refocusAfterGesture && !focusedElsewhere;
 			_refocusAfterGesture = false;
 			if (refocus && HasTextEditor)
 				_currentEditor.Focus();
+			else if (focusedElsewhere && !_disposed)
+				heldCommit?.Invoke();
 			PaintSelection();
 		}
 
@@ -2015,12 +2126,13 @@ namespace SIL.FieldWorks.Common.FwAvalonia.Detail
 		}
 
 		// An editor's blur during a menu gesture is the menu taking focus, not the user leaving
-		// the editor, so the commit waits and the gesture's end brings focus back.
+		// the editor, so the commit waits for the gesture's end.
 		private void CommitUnlessMenuGesture(Action commit)
 		{
 			if (_menuGestureActive)
 			{
 				_refocusAfterGesture = true;
+				_heldCommit = commit;
 				return;
 			}
 			commit();

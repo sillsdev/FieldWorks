@@ -701,7 +701,6 @@ namespace SIL.PcPatrFLEx
 			}
 			MessageBox.Show(message + "",
 			PcPatrFLExDll_Strings.ksGrammarError, MessageBoxButtons.OK, MessageBoxIcon.Error);
-
 			string logFile = Path.ChangeExtension(andResult, ".log");
 			if (!File.Exists(logFile))
 				return;

@@ -524,41 +524,8 @@ namespace FwAvaloniaTests
 			Assert.That(requests[0].AnchorControl, Is.SameAs(kebab));
 		}
 
-		// The flyout-level half of the same contract: anchored placement drops the menu from the
-		// target's bottom-left, pointer placement leaves the framework default alone.
-		[AvaloniaTest]
-		public void DetailMenuFlyout_AnchoredPlacement_DropsFromTheTargetsBottomLeft()
-		{
-			var items = new List<DetailMenuItem> { new DetailMenuItem("Show in Concordance") };
-			var target = new Button { Content = "field" };
-			var window = new Window { Content = target, Width = 300, Height = 200 };
-			window.Show();
-			Dispatcher.UIThread.RunJobs();
-
-			var anchored = DetailMenuFlyout.Show(items, target, atPointer: false);
-			Dispatcher.UIThread.RunJobs();
-
-			Assert.That(anchored, Is.Not.Null);
-			Assert.That(anchored.Placement, Is.EqualTo(PlacementMode.BottomEdgeAlignedLeft),
-				"a keyboard-invoked menu drops from the field, not from the pointer");
-		}
-
-		[AvaloniaTest]
-		public void DetailMenuFlyout_PointerPlacement_LeavesTheDefault()
-		{
-			var items = new List<DetailMenuItem> { new DetailMenuItem("Show in Concordance") };
-			var target = new Button { Content = "field" };
-			var window = new Window { Content = target, Width = 300, Height = 200 };
-			window.Show();
-			Dispatcher.UIThread.RunJobs();
-
-			var atPointer = DetailMenuFlyout.Show(items, target, atPointer: true);
-			Dispatcher.UIThread.RunJobs();
-
-			Assert.That(atPointer, Is.Not.Null);
-			Assert.That(atPointer.Placement, Is.Not.EqualTo(PlacementMode.BottomEdgeAlignedLeft),
-				"a mouse-invoked menu still opens at the pointer");
-		}
+		// The flyout-level half of this contract -- where the menu actually opens -- is in
+		// KeyboardMenuPlacementTests.
 
 		// The two menus are DISTINCT: the label opens the slice menu, the value opens the
 		// in-string menu. Neither input may produce the other's menu.

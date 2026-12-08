@@ -52,5 +52,48 @@ namespace SIL.FieldWorks.Common.Framework.DetailControls
 			Assert.That(m_dtree.GetMessageTargets(), Is.Empty,
 				"a hidden tree keeps out of the colleague chain");
 		}
+
+		[Test]
+		public void ViewMenusShowHiddenFields_IsAnsweredByATreeInTheMainWindow()
+		{
+			using (var mainWindow = new MainWindowStub())
+			{
+				m_propertyTable.SetProperty("window", mainWindow, false);
+				m_propertyTable.SetPropertyDispose("window", false);
+				mainWindow.Controls.Add(m_dtree);
+				var display = new UIItemDisplayProperties(null, "Show Hidden Fields", false, null, false);
+
+				Assert.That(m_dtree.OnDisplayShowHiddenFields(null, ref display), Is.True);
+				Assert.That(display.Visible, Is.True);
+
+				m_parent.Controls.Add(m_dtree);
+			}
+		}
+
+		[Test]
+		public void ViewMenusShowHiddenFields_IsLeftAlone_ByATreeInAnotherWindowOfThePropertyTable()
+		{
+			using (var mainWindow = new MainWindowStub())
+			{
+				m_propertyTable.SetProperty("window", mainWindow, false);
+				m_propertyTable.SetPropertyDispose("window", false);
+				var display = new UIItemDisplayProperties(null, "Show Hidden Fields", false, null, false);
+
+				// The tree sits in m_parent, as a pop-up tool window holds one.
+				Assert.That(m_dtree.OnDisplayShowHiddenFields(null, ref display), Is.False);
+				Assert.That(display.Visible, Is.False);
+			}
+		}
+
+		/// <summary>A main window as far as the property table can tell.</summary>
+		private sealed class MainWindowStub : Form, IxWindow
+		{
+			public Mediator Mediator => null;
+			public PropertyTable PropTable => null;
+			public void SuspendIdleProcessing() { }
+			public void ResumeIdleProcessing() { }
+			public void SuspendWindowSizePersistence() { }
+			public void ResumeWindowSizePersistence() { }
+		}
 	}
 }

@@ -84,5 +84,20 @@ namespace FwAvaloniaTests
 			Assert.That(EditorKindMap.ClassifyDetailFieldKind("enumcombobox"),
 				Is.EqualTo(DetailEditorCategory.EnumCombo));
 		}
+
+		// ----- ChooserValueMenuOf: what a chooser row's value opens on a right-click -----
+
+		[TestCase("msaReferenceComboBox", ChooserValueMenu.Picker)]
+		[TestCase("atomicreferencepos", ChooserValueMenu.Picker)]
+		[TestCase("atomicreferenceposdisabled", ChooserValueMenu.Picker)]
+		[TestCase("ReferenceComboBox", ChooserValueMenu.Picker)]
+		[TestCase("MorphTypeAtomicReference", ChooserValueMenu.RowObject)]
+		[TestCase("possAtomicReference", ChooserValueMenu.RowObject)]
+		[TestCase("defaultAtomicReference", ChooserValueMenu.ChosenItem)]
+		[TestCase("defaultatomicreferencedisabled", ChooserValueMenu.ChosenItem)]
+		[TestCase("autocustom", ChooserValueMenu.ChosenItem)]
+		[TestCase(null, ChooserValueMenu.ChosenItem)]
+		public void ChooserValueMenuOf_FollowsHowTheEditorDrawsItsValue(string editor, ChooserValueMenu expected)
+			=> Assert.That(EditorKindMap.ChooserValueMenuOf(editor), Is.EqualTo(expected));
 	}
 }

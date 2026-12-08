@@ -144,6 +144,10 @@ namespace SIL.FieldWorks.XWorks
 
 			Subscriber.Subscribe(EventConstants.ConsideringClosing, ConsideringClosing, m_propertyTable.GetWindow());
 			Subscriber.Subscribe(EventConstants.JumpToField, JumpToField, m_propertyTable.GetWindow());
+			Subscriber.Subscribe(PropertyConstants.PropertyChanged(PropertyConstants.ShowHiddenFields),
+				ShowHiddenFieldsMenuItemToggled, m_propertyTable.GetWindow());
+			Subscriber.PrefixSubscribe(PropertyConstants.PropertyChanged(PropertyConstants.ShowHiddenFieldsSpecificPrefix),
+				ShowHiddenFieldsChanged, m_propertyTable.GetWindow());
 			Clerk.RecordWantsKeyboard += OnRecordWantsKeyboard;
 		}
 
@@ -166,6 +170,10 @@ namespace SIL.FieldWorks.XWorks
 			{
 				Subscriber.Unsubscribe(EventConstants.ConsideringClosing, ConsideringClosing);
 				Subscriber.Unsubscribe(EventConstants.JumpToField, JumpToField);
+				Subscriber.Unsubscribe(PropertyConstants.PropertyChanged(PropertyConstants.ShowHiddenFields),
+					ShowHiddenFieldsMenuItemToggled);
+				Subscriber.PrefixUnsubscribe(PropertyConstants.PropertyChanged(PropertyConstants.ShowHiddenFieldsSpecificPrefix),
+					ShowHiddenFieldsChanged);
 				if (ExistingClerk != null)
 					ExistingClerk.RecordWantsKeyboard -= OnRecordWantsKeyboard;
 
@@ -272,19 +280,49 @@ namespace SIL.FieldWorks.XWorks
 				Clerk.JumpToRecord(m_dataEntryForm.Descendant.Hvo, true);
 		}
 
+		// View > Show Hidden Fields was chosen and no command authority answered: the WinForms
+		// detail view of the main window flips its tool's setting.
+		private void ShowHiddenFieldsMenuItemToggled(object newValue)
+		{
+			if (ShouldUseAvaloniaLexiconEdit || !IsShowingDataTree || !IsInOwningWindow)
+				return;
+			ToggleShowHiddenFields();
+		}
+
+		// A tool's Show Hidden Fields setting changed: the detail view that follows that
+		// setting shows or hides its hidden fields.
+		private void ShowHiddenFieldsChanged(string message, object newValue)
+		{
+			var property = message.Substring(PropertyConstants.ChangedMessagePrefix.Length);
+			if (ShouldUseAvaloniaLexiconEdit)
+			{
+				if (property == ShowHiddenFieldsProperty)
+					RefreshAvaloniaDetail();
+			}
+			else if (IsShowingDataTree && newValue is bool showHiddenFields)
+			{
+				m_dataEntryForm.ShowHiddenFieldsChanged(property, showHiddenFields);
+			}
+		}
+
+		private bool IsShowingDataTree => m_dataTreeInitialized && m_dataEntryForm != null && m_dataEntryForm.Visible;
+
+		/// <summary>
+		/// The property that says whether a record's hidden fields show: this tool's own, and
+		/// Lexicon Edit's for an entry, which a pop-up tool window shows over any tool.
+		/// </summary>
+		private string ShowHiddenFieldsPropertyFor(ICmObject shownRecord)
+		{
+			return PropertyConstants.ShowHiddenFieldsSpecificPrefix
+				+ (shownRecord is ILexEntry ? LexiconEditTool : CurrentTool);
+		}
+
+		// The name of the Show Hidden Fields setting for the record now shown.
+		private string ShowHiddenFieldsProperty => ShowHiddenFieldsPropertyFor(ResolveShownRecord(Clerk?.CurrentObject));
+
 		public void OnPropertyChanged(string name)
 		{
 			CheckDisposed();
-
-			// Viewing parity (11.x): the View -> Show Hidden Fields toggle re-resolves the
-			// Avalonia
-			// detail view just like it rebuilds the legacy DataTree.
-			if (name != null && name.StartsWith("ShowHiddenFields-", StringComparison.Ordinal))
-			{
-				if (ShouldUseAvaloniaLexiconEdit)
-					RefreshAvaloniaDetail();
-				return;
-			}
 
 			if (name != UIFrameworkResolver.UIModePropertyName
 				&& name != UIFrameworkResolver.UIModeDisabledToolsPropertyName)

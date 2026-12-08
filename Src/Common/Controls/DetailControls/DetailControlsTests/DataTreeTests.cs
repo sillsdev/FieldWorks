@@ -198,6 +198,34 @@ namespace SIL.FieldWorks.Common.Framework.DetailControls
 		}
 
 		[Test]
+		public void ShowHiddenFieldsChanged_ForTheTreesOwnProperty_ShowsTheHiddenFields()
+		{
+			m_dtree.Initialize(Cache, false, m_layouts, m_parts);
+			m_dtree.ShowObject(m_entry, "CfOnly", null, m_entry, false);
+			Assert.That(m_dtree.Controls.Count, Is.EqualTo(1), "precondition: Bibliography is hidden");
+
+			// SUT: a tree showing an entry follows Lexicon Edit's property.
+			m_dtree.ShowHiddenFieldsChanged(PropertyConstants.ShowHiddenFieldsSpecificPrefix + "lexiconEdit", true);
+
+			Assert.That(m_dtree.ShowingAllFields, Is.True);
+			Assert.That(m_dtree.Controls.Count, Is.EqualTo(2));
+			Assert.That((m_dtree.Controls[1] as Slice).Label, Is.EqualTo("Bibliography"));
+		}
+
+		[Test]
+		public void ShowHiddenFieldsChanged_ForAnotherToolsProperty_ChangesNothing()
+		{
+			m_dtree.Initialize(Cache, false, m_layouts, m_parts);
+			m_dtree.ShowObject(m_entry, "CfOnly", null, m_entry, false);
+
+			// SUT
+			m_dtree.ShowHiddenFieldsChanged(PropertyConstants.ShowHiddenFieldsSpecificPrefix + "interlinearEdit", true);
+
+			Assert.That(m_dtree.ShowingAllFields, Is.False);
+			Assert.That(m_dtree.Controls.Count, Is.EqualTo(1));
+		}
+
+		[Test]
 		public void CfAndBib_SemanticSliceBaselineCapturesStableBindingsAndFocusOrder()
 		{
 			m_dtree.Initialize(Cache, false, m_layouts, m_parts);

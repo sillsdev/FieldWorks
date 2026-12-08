@@ -29,8 +29,10 @@ using W14 = DocumentFormat.OpenXml.Office2010.Word;
 
 namespace SIL.FieldWorks.XWorks
 {
+	// LcmWordGenerator keeps the document it is building in static fields.
 	[TestFixture]
-	class LcmWordGeneratorTests : MemoryOnlyBackendProviderRestoredForEachTestTestBase, IDisposable
+	[NonParallelizable]
+	partial class LcmWordGeneratorTests : MemoryOnlyBackendProviderRestoredForEachTestTestBase, IDisposable
 	{
 		private FwXApp m_application;
 		private FwXWindow m_window;
@@ -260,6 +262,7 @@ namespace SIL.FieldWorks.XWorks
 		public void Setup()
 		{
 			LcmWordGenerator.ClearStyleCollection();
+			LcmWordGenerator.IsBidi = false;
 			DefaultSettings.StylesGenerator.AddGlobalStyles(null, new ReadOnlyPropertyTable(m_propertyTable));
 		}
 
