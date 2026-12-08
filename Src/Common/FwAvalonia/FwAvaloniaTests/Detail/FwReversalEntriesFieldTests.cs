@@ -1272,6 +1272,34 @@ namespace FwAvaloniaTests.Detail
 			Assert.That(jumps, Is.EqualTo(new[] { "en0" }));
 		}
 
+		/// <summary>
+		/// A right-click on an entry the user is not in moves focus and the caret there, so the
+		/// jump menu belongs to that entry and closing it does not return to the other field.
+		/// </summary>
+		[AvaloniaTest]
+		public void ARightClickOnAnEntry_FocusesIt_WithTheCaretAtThePointer()
+		{
+			var (field, other, window) = Show(new RecordingReversalContext(), new List<string>(),
+				English("dwelling"));
+			var box = Find<TextBox>(field, "Reversal.en.0");
+			other.Focus();
+			Dispatcher.UIThread.RunJobs();
+			var nearTheEnd = box.TranslatePoint(new Point(box.Bounds.Width - 2, box.Bounds.Height / 2),
+				window);
+			Assert.That(nearTheEnd, Is.Not.Null);
+
+			window.MouseDown(nearTheEnd.Value, MouseButton.Right);
+			window.MouseUp(nearTheEnd.Value, MouseButton.Right);
+			Dispatcher.UIThread.RunJobs();
+
+			var menu = (MenuFlyout)box.ContextFlyout;
+			Assert.That(menu.IsOpen, Is.True, "the right-click opened the entry's menu");
+			Assert.That(box.CaretIndex, Is.EqualTo("dwelling".Length), "the caret moved to the pointer");
+			menu.Hide();
+			Dispatcher.UIThread.RunJobs();
+			Assert.That(box.IsFocused, Is.True, "closing the menu returns to the entry");
+		}
+
 		[AvaloniaTest]
 		public void WithoutTheReversalCapability_RowsAreReadOnly_AndOfferNoJump()
 		{
