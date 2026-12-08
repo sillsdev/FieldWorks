@@ -90,7 +90,7 @@ namespace SIL.FieldWorks.XWorks
 			// Add the tab stop.
 			var tabs = new Tabs();
 			tabs.Append(new TabStop() { Val = TabStopValues.End, Position = (int)(1440 * 6.5/*inches*/) });
-			pageHeaderStyle.StyleParagraphProperties.Append(tabs);
+			pageHeaderStyle.StyleParagraphProperties.Tabs = tabs;
 
 			// The Page Header paragraph needs the run properties directly added to it.
 			// Adding run properties to the runs in the page header do not seem to get applied.
@@ -124,8 +124,9 @@ namespace SIL.FieldWorks.XWorks
 
 			// Justification here will determine the horizontal location of the image textbox within its column.
 			// In FLEx, pictures have no added before/after paragraph spacing.
-			pictureFrameOuterStyle.StyleParagraphProperties.Append(new Justification() { Val = enumAlignVal },
-				new SpacingBetweenLines() { Before = "0", After = "0" });
+			pictureFrameOuterStyle.StyleParagraphProperties.Justification = new Justification() { Val = enumAlignVal };
+			pictureFrameOuterStyle.StyleParagraphProperties.SpacingBetweenLines =
+				new SpacingBetweenLines() { Before = "0", After = "0" };
 
 			var pictureOuterElem = new ParagraphElement(PictureTextboxOuterDisplayName,
 				pictureFrameOuterStyle, 1, PictureTextboxOuterNodePath, null);
@@ -230,13 +231,16 @@ namespace SIL.FieldWorks.XWorks
 				var parProps = new StyleParagraphProperties();
 				exportStyle.Type = StyleValues.Paragraph;
 				var hangingIndent = 0.0f;
+				// A paragraph may have only one indentation element and one spacing element.
+				var indentation = new Indentation();
+				var spacing = new SpacingBetweenLines();
 
 				if (exportStyleInfo.HasAlignment)
 				{
 					var alignmentStyle = exportStyleInfo.Alignment.AsWordStyle();
 					if (alignmentStyle != null)
 						// alignment is always a paragraph property
-						parProps.Append(alignmentStyle);
+						parProps.Justification = alignmentStyle;
 				}
 
 				// TODO:
@@ -288,27 +292,32 @@ namespace SIL.FieldWorks.XWorks
 					if (firstLineIndentValue < 0.0f)
 					{
 						hangingIndent = firstLineIndentValue;
+						// Word takes a hanging indent as its own positive value.
+						indentation.Hanging = (-firstLineIndentValue).ToString();
 					}
-					parProps.Append(new Indentation() { FirstLine = firstLineIndentValue.ToString() });
+					else
+					{
+						indentation.FirstLine = firstLineIndentValue.ToString();
+					}
 				}
 
 				if (exportStyleInfo.HasKeepWithNext)
 				{
 					// attempt to prevent page break between this paragraph and the next
-					parProps.Append(new KeepNext());
+					parProps.KeepNext = new KeepNext();
 				}
 
 				if (exportStyleInfo.HasKeepTogether)
 				{
 					// attempt to keep all lines within this paragraph on the same page
-					parProps.Append(new KeepLines());
+					parProps.KeepLines = new KeepLines();
 				}
 
 				// calculate leading indent.
 				if (exportStyleInfo.HasLeadingIndent || hangingIndent < 0.0f)
 				{
 					var leadingIndent = CalculateMarginLeft(exportStyleInfo, hangingIndent);
-					parProps.Append(new Indentation() { Left = leadingIndent.ToString() });
+					indentation.Left = leadingIndent.ToString();
 				}
 
 				if (exportStyleInfo.HasLineSpacing)
@@ -320,8 +329,6 @@ namespace SIL.FieldWorks.XWorks
 						// Calculating relative lineHeight; (should be 1, 1.5, or 2 depending on spacing selected)
 						var lineHeight = Math.Round(Math.Abs(exportStyleInfo.LineSpacing.m_lineHeight) / 10000.0F, 1);
 
-						SpacingBetweenLines lineSpacing;
-
 						// Calculate fontsize to use in linespacing calculation.
 						double fontSize;
 						if (!GetFontSize(projectStyle, wsId, out fontSize))
@@ -329,9 +336,7 @@ namespace SIL.FieldWorks.XWorks
 							fontSize = 12;
 
 						// OpenXML expects to see line spacing values in twentieths of a point. 20 * fontsize corresponds to single spacing given in 20ths of a point
-						lineSpacing = new SpacingBetweenLines() { Line = ((int)Math.Round((20 * fontSize) * lineHeight)).ToString() };
-
-						parProps.Append(lineSpacing);
+						spacing.Line = ((int)Math.Round((20 * fontSize) * lineHeight)).ToString();
 					}
 					else
 					{
@@ -341,12 +346,14 @@ namespace SIL.FieldWorks.XWorks
 						if (lineHeight >= 0)
 						{
 							lineHeight = MilliPtToTwentiPt(lineHeight);
-							parProps.Append(new SpacingBetweenLines() { Line = lineHeight.ToString(), LineRule = LineSpacingRuleValues.AtLeast });
+							spacing.Line = lineHeight.ToString();
+							spacing.LineRule = LineSpacingRuleValues.AtLeast;
 						}
 						else
 						{
 							lineHeight = MilliPtToTwentiPt(Math.Abs(lineHeight));
-							parProps.Append(new SpacingBetweenLines() { Line = lineHeight.ToString(), LineRule = LineSpacingRuleValues.Exact });
+							spacing.Line = lineHeight.ToString();
+							spacing.LineRule = LineSpacingRuleValues.Exact;
 						}
 					}
 				}
@@ -355,18 +362,23 @@ namespace SIL.FieldWorks.XWorks
 				// then Word generates a value, sometimes 8 or 24 point.
 				int spaceAfter = exportStyleInfo.HasSpaceAfter ? exportStyleInfo.SpaceAfter : 0;
 				int spaceBefore = exportStyleInfo.HasSpaceBefore ? exportStyleInfo.SpaceBefore : 0;
-				parProps.Append(new SpacingBetweenLines() { After = MilliPtToTwentiPt(spaceAfter).ToString() });
-				parProps.Append(new SpacingBetweenLines() { Before = MilliPtToTwentiPt(spaceBefore).ToString() });
+				spacing.After = MilliPtToTwentiPt(spaceAfter).ToString();
+				spacing.Before = MilliPtToTwentiPt(spaceBefore).ToString();
+				parProps.SpacingBetweenLines = spacing;
 
 				if (exportStyleInfo.HasTrailingIndent)
 				{
-					parProps.Append(new Indentation() { Right = MilliPtToTwentiPt(exportStyleInfo.TrailingIndent).ToString() });
+					indentation.Right = MilliPtToTwentiPt(exportStyleInfo.TrailingIndent).ToString();
+				}
+				if (indentation.HasAttributes)
+				{
+					parProps.Indentation = indentation;
 				}
 
 				// If text direction is right to left, add BiDi property to the paragraph.
 				if (exportStyleInfo.DirectionIsRightToLeft == TriStateBool.triTrue)
 				{
-					parProps.Append(new BiDi());
+					parProps.BiDi = new BiDi();
 				}
 
 				// Add Bullet and Numbering.
@@ -418,20 +430,17 @@ namespace SIL.FieldWorks.XWorks
 			StyleParagraphProperties paraProps = style.OfType<StyleParagraphProperties>().FirstOrDefault();
 			if (paraProps != null)
 			{
-				// Remove FirstLine from all the indentations. Typically it will only be in one.
-				// Note: ToList() is necessary so we are not enumerating over the collection that we are removing from.
-				foreach (var indentation in paraProps.OfType<Indentation>().ToList())
+				var indentation = paraProps.Indentation;
+				if (indentation != null && (indentation.FirstLine != null || indentation.Hanging != null))
 				{
-					if (indentation.FirstLine != null)
-					{
-						// Remove the FirstLine value.
-						indentation.FirstLine = null;
+					// A first-line indent is stored as FirstLine, a hanging indent as Hanging.
+					indentation.FirstLine = null;
+					indentation.Hanging = null;
 
-						// Remove the indentation if it doesn't contain anything.
-						if (!indentation.HasChildren && !indentation.HasAttributes)
-						{
-							paraProps.RemoveChild(indentation);
-						}
+					// Remove the indentation if it doesn't contain anything.
+					if (!indentation.HasAttributes)
+					{
+						paraProps.Indentation = null;
 					}
 				}
 			}
@@ -505,8 +514,7 @@ namespace SIL.FieldWorks.XWorks
 					ComplexScript = fontName,
 					EastAsia = fontName
 				};
-				charDefaults.RemoveAllChildren<RunFonts>();
-				charDefaults.Append(font);
+				charDefaults.RunFonts = font;
 			}
 
 			// For the following additions, wsFontInfo is a publicly accessible InheritableStyleProp value if set (ie. m_fontSize, m_bold, etc.).
@@ -528,10 +536,8 @@ namespace SIL.FieldWorks.XWorks
 				fontSize = fontSize / 500;
 				var size = new FontSize() { Val = fontSize.ToString() };
 				var sizeCS = new FontSizeComplexScript() { Val = fontSize.ToString() };
-				charDefaults.RemoveAllChildren<FontSize>();
-				charDefaults.RemoveAllChildren<FontSizeComplexScript>();
-				charDefaults.Append(size);
-				charDefaults.Append(sizeCS);
+				charDefaults.FontSize = size;
+				charDefaults.FontSizeComplexScript = sizeCS;
 			}
 
 			// Check for bold
@@ -540,10 +546,8 @@ namespace SIL.FieldWorks.XWorks
 			{
 				var boldFont = new Bold() { Val = bold };
 				var boldCS = new BoldComplexScript() { Val = bold };
-				charDefaults.RemoveAllChildren<Bold>();
-				charDefaults.RemoveAllChildren<BoldComplexScript>();
-				charDefaults.Append(boldFont);
-				charDefaults.Append(boldCS);
+				charDefaults.Bold = boldFont;
+				charDefaults.BoldComplexScript = boldCS;
 			}
 
 			// Check for italic
@@ -552,10 +556,8 @@ namespace SIL.FieldWorks.XWorks
 			{
 				var italFont = new Italic() { Val = ital };
 				var italicCS = new ItalicComplexScript() { Val = ital };
-				charDefaults.RemoveAllChildren<Italic>();
-				charDefaults.RemoveAllChildren<ItalicComplexScript>();
-				charDefaults.Append(italFont);
-				charDefaults.Append(italicCS);
+				charDefaults.Italic = italFont;
+				charDefaults.ItalicComplexScript = italicCS;
 			}
 
 			// Check for font color
@@ -565,8 +567,7 @@ namespace SIL.FieldWorks.XWorks
 				// note: open xml does not allow alpha
 				string openXmlColor = GetOpenXmlColor(fontColor.R, fontColor.G, fontColor.B);
 				var color = new Color() { Val = openXmlColor };
-				charDefaults.RemoveAllChildren<Color>();
-				charDefaults.Append(color);
+				charDefaults.Color = color;
 			}
 
 			// Check for background color
@@ -576,9 +577,7 @@ namespace SIL.FieldWorks.XWorks
 				// note: open xml does not allow alpha,
 				// though a percentage shading could be implemented using shading pattern options.
 				string openXmlColor = GetOpenXmlColor(backColor.R, backColor.G, backColor.B);
-				var backShade = new Shading() { Fill = openXmlColor };
-				charDefaults.RemoveAllChildren<Shading>();
-				charDefaults.Append(backShade);
+				charDefaults.Shading = CreateBackgroundShading(openXmlColor);
 			}
 
 			FwSuperscriptVal fwSuperSub;
@@ -597,8 +596,7 @@ namespace SIL.FieldWorks.XWorks
 						oxmlSuperSub.Val = VerticalPositionValues.Baseline;
 						break;
 				}
-				charDefaults.RemoveAllChildren<VerticalTextAlignment>();
-				charDefaults.Append(oxmlSuperSub);
+				charDefaults.VerticalTextAlignment = oxmlSuperSub;
 			}
 
 			// Handling underline and strikethrough.
@@ -637,14 +635,12 @@ namespace SIL.FieldWorks.XWorks
 						string openXmlColor = GetOpenXmlColor(color.R, color.G, color.B);
 						oxmlUnderline.Color = openXmlColor;
 					}
-					charDefaults.RemoveAllChildren<Underline>();
-					charDefaults.Append(oxmlUnderline);
+					charDefaults.Underline = oxmlUnderline;
 				}
 				// Else the underline is actually a strikethrough.
 				else
 				{
-					charDefaults.RemoveAllChildren<Strike>();
-					charDefaults.Append(new Strike());
+					charDefaults.Strike = new Strike();
 				}
 			}
 			string fontFeatures;
@@ -674,8 +670,7 @@ namespace SIL.FieldWorks.XWorks
 			{
 				// Note: if desired, multiple fonts can be used for different text types in a single run
 				// by separately specifying font names to use for ASCII, High ANSI, Complex Script, and East Asian content.
-				var font = new RunFonts() { Ascii = fontInfo.FontName.Value };
-				runProps.Append(font);
+				runProps.RunFonts = new RunFonts() { Ascii = fontInfo.FontName.Value };
 			}
 
 			// FontSize
@@ -684,22 +679,19 @@ namespace SIL.FieldWorks.XWorks
 				// Fontsize is stored internally multiplied by 1000.  (FieldWorks code generally hates floating point.)
 				// OpenXML expects fontsize given in halves of a point; thus we divide by 500.
 				int fontSize = fontInfo.FontSize.Value / 500;
-				var size = new FontSize() { Val = fontSize.ToString() };
-				runProps.Append(size);
+				runProps.FontSize = new FontSize() { Val = fontSize.ToString() };
 			}
 
 			// Bold
 			if (((InheritableStyleProp<bool>)fontInfo.Bold).IsExplicit)
 			{
-				var bold = new Bold() { Val = fontInfo.Bold.Value };
-				runProps.Append(bold);
+				runProps.Bold = new Bold() { Val = fontInfo.Bold.Value };
 			}
 
 			// Italic
 			if (((InheritableStyleProp<bool>)fontInfo.Italic).IsExplicit)
 			{
-				var ital = new Italic() { Val = fontInfo.Italic.Value };
-				runProps.Append(ital);
+				runProps.Italic = new Italic() { Val = fontInfo.Italic.Value };
 			}
 
 			// FontColor
@@ -708,8 +700,7 @@ namespace SIL.FieldWorks.XWorks
 				System.Drawing.Color color = fontInfo.FontColor.Value;
 				// note: open xml does not allow alpha
 				string openXmlColor = GetOpenXmlColor(color.R, color.G, color.B);
-				var fontColor = new Color() { Val = openXmlColor };
-				runProps.Append(fontColor);
+				runProps.Color = new Color() { Val = openXmlColor };
 			}
 
 			// BackColor
@@ -719,8 +710,7 @@ namespace SIL.FieldWorks.XWorks
 				// note: open xml does not allow alpha,
 				// though a percentage shading could be implemented using shading pattern options.
 				string openXmlColor = GetOpenXmlColor(color.R, color.G, color.B);
-				var backShade = new Shading() { Fill = openXmlColor };
-				runProps.Append(backShade);
+				runProps.Shading = CreateBackgroundShading(openXmlColor);
 			}
 
 			// Superscript
@@ -740,7 +730,7 @@ namespace SIL.FieldWorks.XWorks
 						oxmlSuperSub.Val = VerticalPositionValues.Baseline;
 						break;
 				}
-				runProps.Append(oxmlSuperSub);
+				runProps.VerticalTextAlignment = oxmlSuperSub;
 			}
 
 			// Underline, UnderlineColor, and Strikethrough.
@@ -781,12 +771,12 @@ namespace SIL.FieldWorks.XWorks
 						oxmlUnderline.Color = openXmlColor;
 					}
 
-					runProps.Append(oxmlUnderline);
+					runProps.Underline = oxmlUnderline;
 				}
 				// Strikethrough
 				else
 				{
-					runProps.Append(new Strike());
+					runProps.Strike = new Strike();
 				}
 			}
 
@@ -1050,6 +1040,16 @@ namespace SIL.FieldWorks.XWorks
 				fontSize = fwFontSize / 1000.0;
 
 			return result;
+		}
+
+		/// <summary>
+		/// Creates the shading for a text background color. Shading needs a pattern as well
+		/// as a fill; the clear pattern shows the fill alone.
+		/// </summary>
+		/// <param name="openXmlColor">The fill, as six hex digits.</param>
+		private static Shading CreateBackgroundShading(string openXmlColor)
+		{
+			return new Shading() { Val = ShadingPatternValues.Clear, Color = "auto", Fill = openXmlColor };
 		}
 
 		private static string GetOpenXmlColor(byte r, byte g, byte b)
