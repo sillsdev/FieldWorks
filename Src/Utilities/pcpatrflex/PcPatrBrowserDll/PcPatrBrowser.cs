@@ -143,7 +143,7 @@ namespace SIL.PcPatrBrowser
 		public int[] ParsesChosen { get; set; }
 
 		public event LingTreeNodeClickedEventHandler LingTreeNodeClicked;
-		public event EventHandler<string> DisambiguateInFLExClicked;
+		public event EventHandler<string[]> DisambiguateInFLExClicked;
 
 		protected virtual void OnLingTreeNodeClicked(LingTreeNodeClickedEventArgs ltncea)
 		{
@@ -2231,7 +2231,7 @@ namespace SIL.PcPatrBrowser
 		}
 		private void miDisambiguateInFLEx_Click(object sender, EventArgs e)
 		{
-			DisambiguateInFLExClicked?.Invoke(this, null);
+			DisambiguateInFLExClicked?.Invoke(this, PropertiesChosen);
 		}
 		protected override bool ProcessCmdKey(ref Message msg, Keys keyData)
 		{

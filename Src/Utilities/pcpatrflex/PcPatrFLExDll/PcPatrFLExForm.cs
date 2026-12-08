@@ -33,6 +33,9 @@ namespace SIL.PcPatrFLEx
 		private Font VernacularFont { get; set; }
 		private Boolean BadGlossesFound = false;
 		private Boolean ProcessingText = false;
+		private IText TextParsed { get; set;  }
+		private List<SegmentToShow> segmentsParsed = new List<SegmentToShow>();
+		private string parsedAndResult = "";
 
 		public static string m_strRegKey = "Software\\SIL\\PcPatrFLEx";
 		const string m_strLastDatabase = "LastDatabase";
@@ -335,19 +338,21 @@ namespace SIL.PcPatrFLEx
 			lbSegments.DataSource = SegmentsInListBox;
 		}
 
-		private void Parse_Click(object sender, EventArgs e)
+		private void ParseSegments_Click(object sender, EventArgs e)
 		{
 			Cursor.Current = Cursors.WaitCursor;
 			Application.DoEvents();
 			var selectedSegmentsToShow = lbSegments.SelectedItems;
 			BadGlossesFound = false;
-			ProcessingText = false;
 			string ana = GetAnaForm(selectedSegmentsToShow);
 			if (!AllWordsAreParsed(ana))
 				return;
 			if (!BadGlossesFound)
 			{
+				segmentsParsed.Clear();
+				segmentsParsed.AddRange(selectedSegmentsToShow.Cast<SegmentToShow>());
 				ProcessANAFileAndShowResults(ana, out andResult);
+				ProcessingText = false;
 			}
 			Cursor.Current = Cursors.Default;
 		}
@@ -371,36 +376,39 @@ namespace SIL.PcPatrFLEx
 			return browser;
 		}
 
-		private void Browser_DisambiguateInFLExClicked(object sender, string e)
+		private void Browser_DisambiguateInFLExClicked(object sender, string[] propertiesChosen)
 		{
-			Cursor.Current = Cursors.WaitCursor;
-			EnableTextsAndSegments(false);
-			if (ProcessingText)
+			try
 			{
-				var selectedTextToShow = lbTexts.SelectedItem as IText;
-				var textdisambiguator = new TextDisambiguation(selectedTextToShow, browser.PropertiesChosen, andResult);
-				textdisambiguator.Disambiguate(Cache);
-			}
-			else
-			{
-				if (browser.PropertiesChosen.Count() != 0)
+				Cursor.Current = Cursors.WaitCursor;
+				EnableTextsAndSegments(false);
+				if (ProcessingText)
 				{
-					var selectedSegmentsToShow = lbSegments.SelectedItems;
-					var result = browser.PropertiesChosen;
-					int i = 0;
-					foreach (var segToShow in selectedSegmentsToShow)
+					var textdisambiguator = new TextDisambiguation(TextParsed, propertiesChosen, parsedAndResult);
+					textdisambiguator.Disambiguate(Cache);
+				}
+				else
+				{
+					if (propertiesChosen.Count() != 0 && segmentsParsed.Count > 0)
 					{
-						var selectedSegmentToShow = segToShow as SegmentToShow;
-						if (segToShow != null)
+						int i = 0;
+						foreach (var segToDisambiguate in segmentsParsed)
 						{
-							DisambiguateSegment(selectedSegmentToShow, result[i]);
-							i++;
+							var selectedSegmentToDisambiguate = segToDisambiguate as SegmentToShow;
+							if (segToDisambiguate != null)
+							{
+								DisambiguateSegment(selectedSegmentToDisambiguate, propertiesChosen[i]);
+								i++;
+							}
 						}
 					}
 				}
 			}
-			EnableTextsAndSegments(true);
-			Cursor.Current = Cursors.Default;
+			finally
+			{
+				EnableTextsAndSegments(true);
+				Cursor.Current = Cursors.Default;
+			}
 		}
 
 		private void EnableTextsAndSegments(bool value)
@@ -571,7 +579,7 @@ namespace SIL.PcPatrFLEx
 			{
 				Segments_SelectedIndexChanged(sender, e);
 				if (btnParse.Enabled)
-					Parse_Click(sender, e);
+					ParseSegments_Click(sender, e);
 			}
 		}
 		private void Browse_Click(object sender, EventArgs e)
@@ -610,22 +618,24 @@ namespace SIL.PcPatrFLEx
 			btnParse.Left = lblSegments.Right + 10;
 		}
 
-		private void Disambiguate_Click(object sender, EventArgs e)
+		private void ParseText_Click(object sender, EventArgs e)
 		{
 			Cursor.Current = Cursors.WaitCursor;
 			Application.DoEvents();
 			var selectedTextToShow = lbTexts.SelectedItem as IText;
 			BadGlossesFound = false;
-			ProcessingText = true;
 			string ana = GetAnaForm(selectedTextToShow);
 			if (!AllWordsAreParsed(ana))
 				return;
 			if (!BadGlossesFound)
 			{
+				TextParsed = selectedTextToShow;
 				if (RunIndividually)
 					ProcessIndividuallyAndShowResults(selectedTextToShow, out andResult);
 				else
 					ProcessANAFileAndShowResults(ana, out andResult);
+				parsedAndResult = andResult;
+				ProcessingText = true;
 			}
 			Cursor.Current = Cursors.Default;
 		}
