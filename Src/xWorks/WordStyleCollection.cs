@@ -524,8 +524,8 @@ namespace SIL.FieldWorks.XWorks
 				// Link the paragraph and character styles.
 				paraElem.LinkedCharacterElement = charElem;
 				charElem.LinkedParagraphElement = paraElem;
-				paraElem.Style.Append(new LinkedStyle() { Val = charElem.UniqueDisplayName() });
-				charElem.Style.Append(new LinkedStyle() { Val = paraElem.UniqueDisplayName() });
+				paraElem.Style.LinkedStyle = new LinkedStyle() { Val = charElem.UniqueDisplayName() };
+				charElem.Style.LinkedStyle = new LinkedStyle() { Val = paraElem.UniqueDisplayName() };
 			}
 		}
 
@@ -615,7 +615,7 @@ namespace SIL.FieldWorks.XWorks
 			// The image and caption should always be centered within the textbox.
 			parProps.Justification = new Justification() { Val = JustificationValues.Center };
 			// In FLEx, pictures have no added before/after paragraph spacing.
-			parProps.Append(new SpacingBetweenLines() { Before = "0", After = "0" });
+			parProps.SpacingBetweenLines = new SpacingBetweenLines() { Before = "0", After = "0" };
 			pictureCaptionStyle.Append(parProps);
 
 			var pictureCaptionElem = new ParagraphElement(
