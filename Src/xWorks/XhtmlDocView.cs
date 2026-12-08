@@ -91,9 +91,22 @@ namespace SIL.FieldWorks.XWorks
 					browser.DomMouseScroll += OnMouseWheel;
 				}
 			}
-			Subscriber.Subscribe(EventConstants.DictionaryConfigured, RefreshAllContent, m_propertyTable.GetWindow());
-			Subscriber.Subscribe(EventConstants.RefreshCurrentView, RefreshCurrentView, m_propertyTable.GetWindow());
+			SubscribeToMessages();
 			Clerk.PublishedJumpStarting += PrepareForJump;
+		}
+
+		/// <summary>
+		/// Subscribes, in this view's main window, to the messages the view answers.
+		/// Apart from Init so a test can subscribe a view without running Init, which
+		/// also creates the browser.
+		/// </summary>
+		internal void SubscribeToMessages()
+		{
+			var window = m_propertyTable.GetWindow();
+			Subscriber.Subscribe(EventConstants.DictionaryConfigured, RefreshAllContent, window);
+			Subscriber.Subscribe(EventConstants.RefreshCurrentView, RefreshCurrentView, window);
+			Subscriber.Subscribe(PropertyConstants.PropertyChanged(PropertyConstants.ShowFailingItems_lexiconClassifiedDictionary),
+				RefreshAllContent, window);
 		}
 
 		protected override void Dispose(bool disposing)
@@ -106,6 +119,8 @@ namespace SIL.FieldWorks.XWorks
 			{
 				Subscriber.Unsubscribe(EventConstants.DictionaryConfigured, RefreshAllContent);
 				Subscriber.Unsubscribe(EventConstants.RefreshCurrentView, RefreshCurrentView);
+				Subscriber.Unsubscribe(PropertyConstants.PropertyChanged(PropertyConstants.ShowFailingItems_lexiconClassifiedDictionary),
+					RefreshAllContent);
 				if (ExistingClerk != null)
 					ExistingClerk.PublishedJumpStarting -= PrepareForJump;
 			}
@@ -1178,10 +1193,6 @@ namespace SIL.FieldWorks.XWorks
 						SetActiveSelectedEntryOnView(browser);
 					}
 					break;
-				case "ShowFailingItems-lexiconClassifiedDictionary":
-					// When this property changes, we just need to refresh the current page.
-					RefreshAllContent(null);
-					break;
 				default:
 					// Not sure what other properties might change, but I'm not doing anything.
 					break;
@@ -1437,7 +1448,7 @@ namespace SIL.FieldWorks.XWorks
 
 		/// <summary>
 		/// Regenerate this view's XHTML content, ensuring the selected publication is valid for
-		/// the current configuration. Subscribed to the Pub/Sub DictionaryConfigured event.
+		/// the current configuration.
 		/// </summary>
 		private void RefreshAllContent(object _)
 		{

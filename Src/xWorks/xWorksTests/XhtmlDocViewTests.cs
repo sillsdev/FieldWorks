@@ -5,6 +5,7 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using System.Windows.Forms;
 using System.Xml;
 using NUnit.Framework;
 using SIL.FieldWorks.Common.RootSites;
@@ -13,6 +14,7 @@ using SIL.LCModel.Core.Text;
 using SIL.LCModel.Core.WritingSystems;
 using SIL.IO;
 using SIL.FieldWorks.Common.FwUtils;
+using static SIL.FieldWorks.Common.FwUtils.FwUtils;
 using SIL.LCModel;
 using SIL.LCModel.Infrastructure;
 using XCore;
@@ -790,7 +792,10 @@ namespace SIL.FieldWorks.XWorks
 			public TestXhtmlDocView View { get; }
 			public string ConfigurationPath => m_configuration.Path;
 			public string SelectedPublication => PropertyTable.GetStringProperty("SelectedPublication", null);
+			/// <summary>The view's main window once it listens.</summary>
+			public StubWindow Window { get; } = new StubWindow();
 			private readonly TempFile m_configuration;
+			private ListlessClerk m_clerk;
 
 			public PublicationScenario(LcmCache cache, string publicationInConfiguration, string selectedPublication)
 			{
@@ -813,9 +818,23 @@ namespace SIL.FieldWorks.XWorks
 				View.SetPropertyTable(PropertyTable);
 			}
 
+			/// <summary>
+			/// Gives the view <see cref="Window"/> as its main window and a clerk, and has it
+			/// subscribe as its Init does.
+			/// </summary>
+			public void StartListening()
+			{
+				PropertyTable.SetProperty("window", Window, false);
+				m_clerk = new ListlessClerk(Mediator, PropertyTable);
+				View.Clerk = m_clerk;
+				View.SubscribeToMessages();
+			}
+
 			public void Dispose()
 			{
 				View.Dispose();
+				m_clerk?.Dispose();
+				Window.Dispose();
 				m_configuration.Dispose();
 				PropertyTable.Dispose();
 				Mediator.Dispose();
@@ -996,6 +1015,97 @@ namespace SIL.FieldWorks.XWorks
 					Assert.That(scenario.View.LoadedConfigurations,
 						Is.EqualTo(new[] { scenario.ConfigurationPath, scenario.ConfigurationPath }));
 				}
+			}
+		}
+
+		#endregion
+
+		#region Show Unused Items
+
+		private static readonly string s_showUnusedItemsChanged =
+			PropertyConstants.PropertyChanged(PropertyConstants.ShowFailingItems_lexiconClassifiedDictionary);
+
+		[Test]
+		public void ShowUnusedItemsChange_InTheViewsWindow_LoadsTheConfigurationAgain()
+		{
+			using (new UndoableUnitOfWorkHelper(Cache.ActionHandlerAccessor, "doit", "undoit"))
+			{
+				CreatePublication("TestPub");
+				using (var scenario = new PublicationScenario(Cache, "TestPub", "TestPub"))
+				{
+					scenario.StartListening();
+					scenario.View.ShowConfiguration(scenario.ConfigurationPath);
+
+					// SUT
+					Publisher.Publish(new PublisherParameterObject(s_showUnusedItemsChanged, true, scenario.Window));
+
+					Assert.That(scenario.View.LoadedConfigurations,
+						Is.EqualTo(new[] { scenario.ConfigurationPath, scenario.ConfigurationPath }));
+				}
+			}
+		}
+
+		[Test]
+		public void ShowUnusedItemsChange_InAnotherWindow_LoadsNothing()
+		{
+			using (new UndoableUnitOfWorkHelper(Cache.ActionHandlerAccessor, "doit", "undoit"))
+			{
+				CreatePublication("TestPub");
+				using (var scenario = new PublicationScenario(Cache, "TestPub", "TestPub"))
+				using (var otherWindow = new StubWindow())
+				{
+					scenario.StartListening();
+					scenario.View.ShowConfiguration(scenario.ConfigurationPath);
+
+					// SUT
+					Publisher.Publish(new PublisherParameterObject(s_showUnusedItemsChanged, true, otherWindow));
+
+					Assert.That(scenario.View.LoadedConfigurations, Is.EqualTo(new[] { scenario.ConfigurationPath }));
+				}
+			}
+		}
+
+		[Test]
+		public void DisposedView_ListensNoLongerForShowUnusedItems()
+		{
+			using (var scenario = new PublicationScenario(Cache, "TestPub", "TestPub"))
+			{
+				scenario.StartListening();
+				Assert.That(Subscriber.Subscriptions[s_showUnusedItemsChanged], Has.Count.EqualTo(1), "precondition");
+
+				// SUT
+				scenario.View.Dispose();
+
+				Assert.That(Subscriber.Subscriptions.ContainsKey(s_showUnusedItemsChanged), Is.False);
+			}
+		}
+
+		/// <summary>A main window as far as the property table and Pub/Sub can tell.</summary>
+		private sealed class StubWindow : Form, IxWindow
+		{
+			public Mediator Mediator => null;
+			public PropertyTable PropTable => null;
+			public void SuspendIdleProcessing() { }
+			public void ResumeIdleProcessing() { }
+			public void SuspendWindowSizePersistence() { }
+			public void ResumeWindowSizePersistence() { }
+		}
+
+		/// <summary>The entries clerk as far as the view's reload can tell.</summary>
+		private sealed class ListlessClerk : RecordClerk
+		{
+			internal ListlessClerk(Mediator mediator, PropertyTable propertyTable)
+			{
+				m_mediator = mediator;
+				m_propertyTable = propertyTable;
+				m_id = "entries";
+			}
+
+			/// <summary>The base releases a record list this clerk never had.</summary>
+			protected override void Dispose(bool disposing)
+			{
+				if (m_list != null)
+					base.Dispose(disposing);
 			}
 		}
 

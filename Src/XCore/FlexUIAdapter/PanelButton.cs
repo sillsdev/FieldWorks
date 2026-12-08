@@ -37,21 +37,6 @@ namespace XCore
 			SetLabel();
 		}
 
-		/// <summary>
-		/// is what we are displaying affected by this XCore property?
-		/// </summary>
-		/// <param name="name"></param>
-		/// <returns></returns>
-		public bool IsRelatedProperty(string name)
-		{
-			//for now, only handles Boolean properties
-			BoolPropertyChoice choice = this.Tag as XCore.BoolPropertyChoice;
-			if (choice == null)
-				return false;
-
-			return choice.BoolPropertyName == name;
-		}
-
 		private void SetLabel()
 		{
 			XCore.ChoiceRelatedClass choice = (XCore.ChoiceRelatedClass)this.Tag;
