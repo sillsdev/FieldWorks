@@ -115,7 +115,7 @@ namespace SIL.PcPatrBrowser
 		private System.Windows.Forms.MenuItem miViewToolBar;
 		private System.Windows.Forms.MenuItem menuItem3;
 		private System.Windows.Forms.MenuItem menuItem4;
-		private System.Windows.Forms.MenuItem miParserGoTo;
+		private System.Windows.Forms.MenuItem miParseGoTo;
 		private System.Windows.Forms.MenuItem miViewInterlinear;
 		private System.Windows.Forms.MenuItem menuItem5;
 		private System.Windows.Forms.MenuItem miViewRightToLeft;
@@ -287,10 +287,12 @@ namespace SIL.PcPatrBrowser
 			//miFileOpenAna.Shortcut = Shortcut.CtrlO;
 			miSentenceFirst.Shortcut = Shortcut.Ctrl1;
 			miSentenceFirst.ShowShortcut = true;
-			miSentencePrevious.Shortcut = Shortcut.AltUpArrow;
-			miSentencePrevious.ShowShortcut = true;
-			miSentenceNext.Shortcut = Shortcut.AltDownArrow;
-			miSentenceNext.ShowShortcut = true;
+			// We want to use Ctrl and these shortcuts do not allow for Ctrl + arrow key.
+			// We handle them in BrowserPreviewKeyDownHandler() and ProcessCmdKey().
+			//miSentencePrevious.Shortcut = Shortcut.AltUpArrow;
+			//miSentencePrevious.ShowShortcut = true;
+			//miSentenceNext.Shortcut = Shortcut.AltDownArrow;
+			//miSentenceNext.ShowShortcut = true;
 			miSentenceLast.Shortcut = Shortcut.CtrlL;
 			miSentenceLast.ShowShortcut = true;
 			miSentenceGoTo.Shortcut = Shortcut.CtrlG;
@@ -298,14 +300,16 @@ namespace SIL.PcPatrBrowser
 
 			miParseFirst.Shortcut = Shortcut.CtrlShift1;
 			miParseFirst.ShowShortcut = true;
-			miParsePrevious.Shortcut = Shortcut.AltLeftArrow;
-			miParsePrevious.ShowShortcut = true;
-			miParseNext.Shortcut = Shortcut.AltRightArrow;
-			miParseNext.ShowShortcut = true;
+			// We want to use Ctrl and these shortcuts do not allow for Ctrl + arrow key.
+			// We handle them in BrowserPreviewKeyDownHandler() and ProcessCmdKey().
+			//miParsePrevious.Shortcut = Shortcut.AltLeftArrow;
+			//miParsePrevious.ShowShortcut = true;
+			//miParseNext.Shortcut = Shortcut.AltRightArrow;
+			//miParseNext.ShowShortcut = true;
 			miParseLast.Shortcut = Shortcut.CtrlShiftL;
 			miParseLast.ShowShortcut = true;
-			miParserGoTo.Shortcut = Shortcut.CtrlShiftG;
-			miParserGoTo.ShowShortcut = true;
+			miParseGoTo.Shortcut = Shortcut.CtrlShiftG;
+			miParseGoTo.ShowShortcut = true;
 
 			miUseThisParse.Shortcut = Shortcut.CtrlU;
 			miUseThisParse.ShowShortcut = true;
@@ -542,15 +546,7 @@ namespace SIL.PcPatrBrowser
 					case Keys.Left:
 						miParsePrevious_Click(sender, e);
 						break;
-					case Keys.OemQuestion: // fall through
-					case Keys.L:
-						miUseThisParse_Click(sender, e);
-						break;
 				}
-			}
-			else if (e.Control && e.Shift && e.KeyCode == Keys.Down)
-			{
-				miUseThisParseNextSentence_Click(sender, e);
 			}
 		}
 
@@ -638,7 +634,7 @@ namespace SIL.PcPatrBrowser
 			this.miParseNext = new System.Windows.Forms.MenuItem();
 			this.miParseLast = new System.Windows.Forms.MenuItem();
 			this.menuItem4 = new System.Windows.Forms.MenuItem();
-			this.miParserGoTo = new System.Windows.Forms.MenuItem();
+			this.miParseGoTo = new System.Windows.Forms.MenuItem();
 			this.miUseThisParse = new System.Windows.Forms.MenuItem();
 			this.miUseThisParseNextSentence = new System.Windows.Forms.MenuItem();
 			this.miCancelUsingThisParse = new System.Windows.Forms.MenuItem();
@@ -868,13 +864,13 @@ namespace SIL.PcPatrBrowser
 			// miSentencePrevious
 			//
 			this.miSentencePrevious.Index = 1;
-			this.miSentencePrevious.Text = "&Previous Sentence";
+			this.miSentencePrevious.Text = "&Previous Sentence\tCtrl+Up";
 			this.miSentencePrevious.Click += new System.EventHandler(this.miSentencePrevious_Click);
 			//
 			// miSentenceNext
 			//
 			this.miSentenceNext.Index = 2;
-			this.miSentenceNext.Text = "&Next Sentence";
+			this.miSentenceNext.Text = "&Next Sentence\tCtrl+Down";
 			this.miSentenceNext.Click += new System.EventHandler(this.miSentenceNext_Click);
 			//
 			// miSentenceLast
@@ -905,7 +901,7 @@ namespace SIL.PcPatrBrowser
 					this.miParseNext,
 					this.miParseLast,
 					this.menuItem4,
-					this.miParserGoTo,
+					this.miParseGoTo,
 					this.miUseThisParse,
 					this.miUseThisParseNextSentence,
 					this.miCancelUsingThisParse
@@ -922,13 +918,13 @@ namespace SIL.PcPatrBrowser
 			// miParsePrevious
 			//
 			this.miParsePrevious.Index = 1;
-			this.miParsePrevious.Text = "&Previous Parse";
+			this.miParsePrevious.Text = "&Previous Parse\tCtrl+Left";
 			this.miParsePrevious.Click += new System.EventHandler(this.miParsePrevious_Click);
 			//
 			// miParseNext
 			//
 			this.miParseNext.Index = 2;
-			this.miParseNext.Text = "&Next Parse";
+			this.miParseNext.Text = "&Next Parse\tCtrl+Right";
 			this.miParseNext.Click += new System.EventHandler(this.miParseNext_Click);
 			//
 			// miParseLast
@@ -944,9 +940,9 @@ namespace SIL.PcPatrBrowser
 			//
 			// miParserGoTo
 			//
-			this.miParserGoTo.Index = 5;
-			this.miParserGoTo.Text = "&Go to Parse";
-			this.miParserGoTo.Click += new System.EventHandler(this.miParserGoTo_Click);
+			this.miParseGoTo.Index = 5;
+			this.miParseGoTo.Text = "&Go to Parse";
+			this.miParseGoTo.Click += new System.EventHandler(this.miParserGoTo_Click);
 			//
 			// miUseThisParse
 			//
@@ -2236,6 +2232,31 @@ namespace SIL.PcPatrBrowser
 		private void miDisambiguateInFLEx_Click(object sender, EventArgs e)
 		{
 			DisambiguateInFLExClicked?.Invoke(this, null);
+		}
+		protected override bool ProcessCmdKey(ref Message msg, Keys keyData)
+		{
+			if (keyData == (Keys.Control | Keys.Down))
+			{
+				miSentenceNext_Click(this, EventArgs.Empty);
+				return true;
+			}
+			if (keyData == (Keys.Control | Keys.Left))
+			{
+				miParsePrevious_Click(this, EventArgs.Empty);
+				return true;
+			}
+			if (keyData == (Keys.Control | Keys.Right))
+			{
+				miParseNext_Click(this, EventArgs.Empty);
+				return true;
+			}
+			if (keyData == (Keys.Control | Keys.Up))
+			{
+				miSentencePrevious_Click(this, EventArgs.Empty);
+				return true;
+			}
+
+			return base.ProcessCmdKey(ref msg, keyData);
 		}
 	}
 }

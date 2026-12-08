@@ -20,7 +20,7 @@ type="tPcPatrFLEx"
 ><emailAddress
 >andy_black@sil.org</emailAddress
 ><date
->7 December, 2026</date
+>8 December, 2026</date
 ><version
 contentType="ctKeyColor"
 ><comment
@@ -604,7 +604,7 @@ src="resources/LT.png"
 > tool bar button or type <object
 type="tKey"
 >Ctrl+D</object
->),  <object
+>), <object
 type="tPcPatrFLEx"
 ></object
 > will disambiguate a segment in the <object
@@ -1110,7 +1110,7 @@ type="tKey"
 ><td
 ><object
 type="tKey"
->Alt+Down Arrow</object
+>Ctrl+Down Arrow</object
 ></td
 ><td
 >Next sentence</td
@@ -1119,7 +1119,7 @@ type="tKey"
 ><td
 ><object
 type="tKey"
->Alt+Up Arrow</object
+>Ctrl+Up Arrow</object
 ></td
 ><td
 >Previous sentence</td
@@ -1156,7 +1156,7 @@ type="tKey"
 ><td
 ><object
 type="tKey"
->Alt+Right Arrow</object
+>Ctrl+Right Arrow</object
 ></td
 ><td
 >Next parse</td
@@ -1165,7 +1165,7 @@ type="tKey"
 ><td
 ><object
 type="tKey"
->Alt+Left Arrow</object
+>Ctrl+Left Arrow</object
 ></td
 ><td
 >Previous parse</td
