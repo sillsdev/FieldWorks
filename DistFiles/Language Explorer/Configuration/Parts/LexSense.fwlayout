@@ -44,7 +44,7 @@
 			<part ref="ImportResidue" label="Import Residue" visibility="ifdata"/>
 			<part ref="PublishIn"   visibility="ifdata" />
 			<part ref="Pictures" param="Normal"/>
-			<part ref="Senses" label="SubSenses" param="Normal" menu="mnuDataTree-Subsenses"/>
+			<part ref="Senses" label="Subsenses" param="Normal" menu="mnuDataTree-Subsenses"/>
 	</indent>
 	</part>
   </layout>
