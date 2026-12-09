@@ -9,9 +9,9 @@ using FeatVals = System.Collections.Generic.Dictionary<string, string>;
 namespace SIL.FieldWorks.XWorks.MorphologyEditor
 {
 	/// <summary>
-	/// A natural class with a generated name counts as user defined once two or more distinct
-	/// rules use it, and stays auto-generated while at most one rule does. Each case varies
-	/// only what refers to the class.
+	/// A natural class with a generated name counts as user defined once it has two or more
+	/// distinct users (phonological rules, affix processes or environments), and stays
+	/// auto-generated while it has at most one. Each case varies only what refers to the class.
 	/// </summary>
 	[TestFixture]
 	public class RuleFormulaControlSharedNaturalClassTests : RuleFormulaVcTestBase
@@ -245,8 +245,8 @@ namespace SIL.FieldWorks.XWorks.MorphologyEditor
 		}
 
 		/// <summary>
-		/// The shared prefix alone does not make a class the user's; it must actually be used
-		/// by more than one rule to be considered user defined.
+		/// The shared prefix alone does not make a class the user's; it must actually have more
+		/// than one user to be considered user defined.
 		/// </summary>
 		[Test]
 		public void PrefixedGeneratedNameUsedByOneRule_IsNotUserDefined()

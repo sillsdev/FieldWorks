@@ -8,8 +8,8 @@ namespace SIL.FieldWorks.XWorks.MorphologyEditor
 {
 	/// <summary>
 	/// A record clerk over natural classes that keeps the "shared" prefix on generated natural
-	/// class names current, so whether a prefix exists matches whether more than one rule uses
-	/// the class.
+	/// class names current, so whether a prefix exists matches whether the class has more than
+	/// one user: a phonological rule, affix process or environment.
 	/// </summary>
 	public class NaturalClassRecordClerk : RecordClerk
 	{

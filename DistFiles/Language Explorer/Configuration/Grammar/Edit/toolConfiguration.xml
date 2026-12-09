@@ -195,10 +195,13 @@
 								<dynamicloaderinfo assemblyPath="xWorks.dll" class="SIL.FieldWorks.XWorks.RecordBrowseView"/>
 								<parameters id="NaturalClassList" filterBar="true" editable="false" clerk="naturalClasses" altTitleId="PhNCSegments-Plural">
 									<columns>
-										<column label="Name" width="25%" layout="Name" ws="$ws=best analysis" field="Name"/>
-										<column label="Abbreviation" width="15%" layout="Abbreviation" ws="$ws=best analysis" field="Abbreviation"/>
-										<column label="Description" width="40%" layout="Description" ws="$ws=best analysis" field="Description"/>
+										<column label="Name" width="20%" layout="Name" ws="$ws=best analysis" field="Name"/>
+										<column label="Abbreviation" width="14%" layout="Abbreviation" ws="$ws=best analysis" field="Abbreviation"/>
+										<column label="Description" width="33%" layout="Description" ws="$ws=best analysis" field="Description"/>
 										<column label="Phonemes/Features" width="20%" layout="Segments"/>
+										<column label="Uses" width="13%" sortType="integer" blankPossible="false">
+											<int field="UsageCount"/>
+										</column>
 									</columns>
 								</parameters>
 							</control>
