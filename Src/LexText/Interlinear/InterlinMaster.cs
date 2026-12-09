@@ -775,8 +775,28 @@ namespace SIL.FieldWorks.IText
 			m_fullyInitialized = true;
 			RefreshPaneBar();
 
-			Subscriber.Subscribe(EventConstants.PrepareToRefresh, PrepareToRefresh, m_propertyTable.GetWindow());
-			Subscriber.Subscribe(EventConstants.RefreshInterlin, RefreshInterlin, m_propertyTable.GetWindow());
+			SubscribeToMessages();
+		}
+
+		/// <summary>
+		/// Subscribes, in this view's main window, to the messages the view answers.
+		/// Apart from Init so a test can subscribe a view without running Init, which
+		/// also builds the tab pages and shows the current record.
+		/// </summary>
+		internal void SubscribeToMessages()
+		{
+			var window = m_propertyTable.GetWindow();
+			Subscriber.Subscribe(EventConstants.PrepareToRefresh, PrepareToRefresh, window);
+			Subscriber.Subscribe(EventConstants.RefreshInterlin, RefreshInterlin, window);
+			Subscriber.Subscribe(PropertyConstants.PropertyChanged(PropertyConstants.ITexts_AddWordsToLexicon),
+				AddWordsToLexiconChanged, window);
+		}
+
+		// Only a Gloss tab that is showing needs telling: showing it sets its lines up again.
+		private void AddWordsToLexiconChanged(object _)
+		{
+			if (m_tabCtrl.SelectedIndex == ktpsGloss)
+				m_idcGloss?.AddWordsToLexiconChanged();
 		}
 
 		/// <summary>

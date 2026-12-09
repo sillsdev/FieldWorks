@@ -22,7 +22,11 @@ namespace XCore
 		private const string ToolProperty = PropertyConstants.ShowHiddenFieldsSpecificPrefix + "someTool";
 		private const string OtherProperty = "SortedByLength";
 
-		private static readonly string[] s_properties = { ToolProperty, PropertyConstants.ShowHiddenFields, OtherProperty };
+		private static readonly string[] s_properties =
+		{
+			ToolProperty, PropertyConstants.ShowHiddenFields, PropertyConstants.ITexts_AddWordsToLexicon,
+			PropertyConstants.ShowFailingItems_lexiconClassifiedDictionary, OtherProperty
+		};
 
 		private Mediator m_mediator;
 		private PropertyTable m_propertyTable;
@@ -89,6 +93,22 @@ namespace XCore
 			choice.OnClick(null, EventArgs.Empty);
 
 			Assert.That(m_heard, Is.EqualTo(new object[] { true }));
+			Assert.That(m_heardInOtherWindow, Is.Empty);
+			DrainMediator();
+			Assert.That(m_spy.Names, Is.Empty, "the Mediator is not told of the toggle as well");
+		}
+
+		[TestCase(PropertyConstants.ITexts_AddWordsToLexicon)]
+		[TestCase(PropertyConstants.ShowFailingItems_lexiconClassifiedDictionary)]
+		public void Toggle_OfAViewSetting_PublishesEachNewValueInItsOwnWindow(string property)
+		{
+			var choice = MakeChoice(property, "settingsGroup=\"local\"");
+
+			// SUT
+			choice.OnClick(null, EventArgs.Empty);
+			choice.OnClick(null, EventArgs.Empty);
+
+			Assert.That(m_heard, Is.EqualTo(new object[] { true, false }));
 			Assert.That(m_heardInOtherWindow, Is.Empty);
 			DrainMediator();
 			Assert.That(m_spy.Names, Is.Empty, "the Mediator is not told of the toggle as well");

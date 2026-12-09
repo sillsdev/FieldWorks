@@ -9,6 +9,7 @@ using System.Linq;
 using SIL.LCModel.Core.Cellar;
 using SIL.LCModel.Core.Text;
 using SIL.LCModel.Core.KernelInterfaces;
+using SIL.FieldWorks.Common.FwUtils;
 using SIL.FieldWorks.FdoUi;
 using SIL.LCModel;
 using SIL.LCModel.Application;
@@ -435,7 +436,7 @@ namespace SIL.FieldWorks.XWorks
 				case DictionaryConfigurationListener.ClassifiedType:
 				{
 					// Determine if the 'show empty categories' option is set.
-					var showEmpties = propertyTable.GetBoolProperty("ShowFailingItems-lexiconClassifiedDictionary", false);
+					var showEmpties = propertyTable.GetBoolProperty(PropertyConstants.ShowFailingItems_lexiconClassifiedDictionary, false);
 					// Return the semantic domain entries in the classified dictionary record list
 					// get the current record list
 					var activeClerk = propertyTable.GetValue<RecordClerk>("ActiveClerk");

@@ -27,6 +27,7 @@ namespace SIL.FieldWorks.Common.FwUtils
 		public const string CurrentFilterForRecordClerkPrefix = "currentFilterForRecordClerk_";
 		public const string ITexts_AddWordsToLexicon = "ITexts_AddWordsToLexicon";
 		public const string SelectedPublication = "SelectedPublication";
+		public const string ShowFailingItems_lexiconClassifiedDictionary = "ShowFailingItems-lexiconClassifiedDictionary";
 		public const string ShowHiddenFields = "ShowHiddenFields";
 		public const string ShowHiddenFieldsSpecificPrefix = "ShowHiddenFields-";
 		public const string ShowRecordList = "ShowRecordList";

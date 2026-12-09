@@ -428,6 +428,8 @@ namespace XCore
 		private static bool PublishesToggle(string propertyName)
 		{
 			return propertyName == PropertyConstants.ShowHiddenFields
+				|| propertyName == PropertyConstants.ITexts_AddWordsToLexicon
+				|| propertyName == PropertyConstants.ShowFailingItems_lexiconClassifiedDictionary
 				|| propertyName.StartsWith(PropertyConstants.ShowHiddenFieldsSpecificPrefix, StringComparison.Ordinal);
 		}
 

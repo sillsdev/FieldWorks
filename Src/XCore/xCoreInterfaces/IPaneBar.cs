@@ -11,7 +11,7 @@ namespace XCore
 			set;
 		}
 
-		void Init(IImageCollection smallImages, IUIMenuAdapter menuBarAdapter, Mediator mediator, PropertyTable propertyTable);
+		void Init(IImageCollection smallImages, IUIMenuAdapter menuBarAdapter, PropertyTable propertyTable);
 
 		void RefreshPane();
 

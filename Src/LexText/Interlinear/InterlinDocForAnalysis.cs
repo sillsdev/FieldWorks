@@ -833,36 +833,29 @@ namespace SIL.FieldWorks.IText
 
 		#region AddWordsToLexicon
 
-		public override void OnPropertyChanged(string name)
+		/// <summary>
+		/// Puts the lines in the mode the Add Words to Lexicon setting now asks for, and
+		/// redraws with the focus box back on its word. Does nothing when the mode is unchanged.
+		/// </summary>
+		internal void AddWordsToLexiconChanged()
 		{
 			CheckDisposed();
 
-			switch (name)
-			{
-				case ksPropertyAddWordsToLexicon:
-					if (this.LineChoices != null)
-					{
-						// whenever we change this mode, we may also
-						// need to show the proper line choice labels, so put the lineChoices in the right mode.
-						InterlinLineChoices.InterlinMode newMode = GetSelectedLineChoiceMode();
-						if (LineChoices.Mode != newMode)
-						{
-							var saved = SelectedOccurrence;
-							this.TryHideFocusBoxAndUninstall();
-							this.LineChoices.Mode = newMode;
-							// the following reconstruct will destroy any valid selection (e.g. in Free line).
-							// is there anyway to do a less drastic refresh (e.g. via PropChanged?)
-							// that properly adjusts things?
-							this.RefreshDisplay();
-							if (saved != null)
-								TriggerAnnotationSelected(saved, false);
-						}
-					}
-					break;
-				default:
-					base.OnPropertyChanged(name);
-					break;
-			}
+			if (LineChoices == null)
+				return;
+			// The line labels depend on the mode, so the line choices take the new one.
+			InterlinLineChoices.InterlinMode newMode = GetSelectedLineChoiceMode();
+			if (LineChoices.Mode == newMode)
+				return;
+			var saved = SelectedOccurrence;
+			TryHideFocusBoxAndUninstall();
+			LineChoices.Mode = newMode;
+			// the following reconstruct will destroy any valid selection (e.g. in Free line).
+			// is there anyway to do a less drastic refresh (e.g. via PropChanged?)
+			// that properly adjusts things?
+			RefreshDisplay();
+			if (saved != null)
+				TriggerAnnotationSelected(saved, false);
 		}
 
 		internal InterlinLineChoices.InterlinMode GetSelectedLineChoiceMode()
