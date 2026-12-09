@@ -1,18 +1,13 @@
-// Copyright (c) 2011-2020 SIL International
+// Copyright (c) 2011-2026 SIL International
 // This software is licensed under the LGPL, version 2.1 or later
 // (http://www.gnu.org/licenses/lgpl-2.1.html)
 using System;
 using System.Drawing;
-using System.Collections;
-using System.ComponentModel;
 using System.Windows.Forms;
-using System.Data;
 using System.IO;
 using System.Xml;
-using System.Xml.Serialization;
 using System.Xml.XPath;
 using System.Xml.Xsl;
-using System.Diagnostics;
 using LingTree;
 using Microsoft.Win32;
 using System.Text;
@@ -112,15 +107,15 @@ namespace SIL.PcPatrBrowser
 		private System.Windows.Forms.ToolBarButton tbbtnLastParse;
 		private System.Windows.Forms.ToolBarButton tbbtnSeparator;
 		private System.Windows.Forms.ToolBarButton tbbtnSeparator1;
-		private System.Windows.Forms.ToolBarButton tbbtnOpenAnalysis;
-		private System.Windows.Forms.ToolBarButton tbbtnUseThisParse;
-		private System.Windows.Forms.ImageList ilToolBar;
 		private System.Windows.Forms.ToolBarButton tbbtnSeparator2;
 		private System.Windows.Forms.ToolBarButton tbbtnSeparator3;
+		private System.Windows.Forms.ToolBarButton tbbtnSeparator4;
+		private System.Windows.Forms.ToolBarButton tbbtnUseThisParse;
+		private System.Windows.Forms.ImageList ilToolBar;
 		private System.Windows.Forms.MenuItem miViewToolBar;
 		private System.Windows.Forms.MenuItem menuItem3;
 		private System.Windows.Forms.MenuItem menuItem4;
-		private System.Windows.Forms.MenuItem miParserGoTo;
+		private System.Windows.Forms.MenuItem miParseGoTo;
 		private System.Windows.Forms.MenuItem miViewInterlinear;
 		private System.Windows.Forms.MenuItem menuItem5;
 		private System.Windows.Forms.MenuItem miViewRightToLeft;
@@ -135,11 +130,10 @@ namespace SIL.PcPatrBrowser
 		private System.Windows.Forms.MenuItem menuItem2;
 		private System.Windows.Forms.MenuItem miViewRefresh;
 		private System.Windows.Forms.ToolBarButton tbbtnRefresh;
-		private System.Windows.Forms.ToolBarButton tbbtbSeparator4;
-		private System.Windows.Forms.ToolBarButton tbbtbSeparator5;
-		private ToolBarButton tbbtnSeparator6;
 		private ToolBarButton tbbtnSaveForTreeTran;
+		private ToolBarButton tbbtnDisambiguateInFLEx;
 		private MenuItem miSaveForTreeTran;
+		private MenuItem miDisambiguateInFLEx;
 		private MenuItem miUseThisParseNextSentence;
 		private const string m_ksGrammarMessage =
 			"When you click on a node in the tree in the panel above and "
@@ -149,6 +143,7 @@ namespace SIL.PcPatrBrowser
 		public int[] ParsesChosen { get; set; }
 
 		public event LingTreeNodeClickedEventHandler LingTreeNodeClicked;
+		public event EventHandler<string[]> DisambiguateInFLExClicked;
 
 		protected virtual void OnLingTreeNodeClicked(LingTreeNodeClickedEventArgs ltncea)
 		{
@@ -177,6 +172,7 @@ namespace SIL.PcPatrBrowser
 			// Required for Windows Form Designer support
 			//
 			InitializeComponent();
+			BuildToolbar();
 			richTextBox1.Text = m_ksGrammarMessage;
 			pnlRule.PreviewKeyDown += new PreviewKeyDownEventHandler(BrowserPreviewKeyDownHandler);
 
@@ -228,6 +224,44 @@ namespace SIL.PcPatrBrowser
 			m_fNeedToSaveLanguageInfo = false;
 		}
 
+		private void BuildToolbar()
+		{
+			this.ilToolBar.ImageSize = new System.Drawing.Size(16, 16);
+			this.ilToolBar.ColorDepth = System.Windows.Forms.ColorDepth.Depth32Bit;
+			this.ilToolBar.TransparentColor = System.Drawing.Color.Fuchsia;
+			string[] iconFiles =
+			{
+				"Refresh.bmp",
+				"FWFirstUpArrow.bmp",
+				"FWUpArrow.bmp",
+				"FWDownArrow.bmp",
+				"FWLastDownArrow.bmp",
+				"FWFirstArrow.bmp",
+				"FWLeftArrow.bmp",
+				"FWRightArrow.bmp",
+				"FWLastArrow.bmp",
+				"yes.png",
+				"TreeTranOutput.png",
+				"LT.png"
+			};
+			foreach (string key in iconFiles)
+			{
+				using var stream = typeof(PcPatrBrowserApp).Assembly
+					.GetManifestResourceStream($"SIL.PcPatrBrowser.Resources.{key}");
+				if (stream != null)
+				{
+					using var rawImage = System.Drawing.Image.FromStream(stream);
+					var bmp = new System.Drawing.Bitmap(rawImage);
+
+					if (key.EndsWith(".bmp", StringComparison.OrdinalIgnoreCase))
+					{
+						bmp.MakeTransparent(this.ilToolBar.TransparentColor);
+					}
+
+					this.ilToolBar.Images.Add(key, bmp);
+				}
+			}
+		}
 		public void AdjustUIForPcPatrFLEx()
 		{
 			miFileOpenAna.Visible = false;
@@ -235,7 +269,6 @@ namespace SIL.PcPatrBrowser
 			miUseThisParse.Visible = true;
 			miUseThisParseNextSentence.Visible = true;
 			miCancelUsingThisParse.Visible = true;
-			tbbtnOpenAnalysis.Visible = false;
 		}
 
 		private void InitLanguageInfo()
@@ -251,21 +284,43 @@ namespace SIL.PcPatrBrowser
 
 		private void InitMenuItems()
 		{
-#if DoesNotWorkForSomeReason
-			miFileOpenAna.Shortcut = Shortcut.CtrlO;
-
-			miSentenceFirst.Shortcut = Shortcut.CtrlF;
-			miSentencePrevious.Shortcut = Shortcut.CtrlP;
-			miSentenceNext.Shortcut = Shortcut.CtrlN;
+			//miFileOpenAna.Shortcut = Shortcut.CtrlO;
+			miSentenceFirst.Shortcut = Shortcut.Ctrl1;
+			miSentenceFirst.ShowShortcut = true;
+			// We want to use Ctrl and these shortcuts do not allow for Ctrl + arrow key.
+			// We handle them in BrowserPreviewKeyDownHandler() and ProcessCmdKey().
+			//miSentencePrevious.Shortcut = Shortcut.AltUpArrow;
+			//miSentencePrevious.ShowShortcut = true;
+			//miSentenceNext.Shortcut = Shortcut.AltDownArrow;
+			//miSentenceNext.ShowShortcut = true;
 			miSentenceLast.Shortcut = Shortcut.CtrlL;
+			miSentenceLast.ShowShortcut = true;
 			miSentenceGoTo.Shortcut = Shortcut.CtrlG;
+			miSentenceGoTo.ShowShortcut = true;
 
-			miParseFirst.Shortcut = Shortcut.CtrlShiftF;
-			miParsePrevious.Shortcut = Shortcut.CtrlShiftP;
-			miParseNext.Shortcut = Shortcut.CtrlShiftN;
+			miParseFirst.Shortcut = Shortcut.CtrlShift1;
+			miParseFirst.ShowShortcut = true;
+			// We want to use Ctrl and these shortcuts do not allow for Ctrl + arrow key.
+			// We handle them in BrowserPreviewKeyDownHandler() and ProcessCmdKey().
+			//miParsePrevious.Shortcut = Shortcut.AltLeftArrow;
+			//miParsePrevious.ShowShortcut = true;
+			//miParseNext.Shortcut = Shortcut.AltRightArrow;
+			//miParseNext.ShowShortcut = true;
 			miParseLast.Shortcut = Shortcut.CtrlShiftL;
-			miParserGoTo.Shortcut = Shortcut.CtrlShiftG;
-#endif
+			miParseLast.ShowShortcut = true;
+			miParseGoTo.Shortcut = Shortcut.CtrlShiftG;
+			miParseGoTo.ShowShortcut = true;
+
+			miUseThisParse.Shortcut = Shortcut.CtrlU;
+			miUseThisParse.ShowShortcut = true;
+			miUseThisParseNextSentence.Shortcut = Shortcut.CtrlShiftU;
+			miUseThisParseNextSentence.ShowShortcut = true;
+
+			miDisambiguateInFLEx.Shortcut = Shortcut.CtrlD;
+			miDisambiguateInFLEx.ShowShortcut = true;
+
+			miSaveForTreeTran.Shortcut = Shortcut.CtrlT;
+			miSaveForTreeTran.ShowShortcut = true;
 		}
 
 		private void InitToolBar()
@@ -277,11 +332,11 @@ namespace SIL.PcPatrBrowser
 			tbbtnLastSentence.Tag = miSentenceLast;
 			tbbtnNextParse.Tag = miParseNext;
 			tbbtnNextSentence.Tag = miSentenceNext;
-			tbbtnOpenAnalysis.Tag = miFileOpenAna;
 			tbbtnPreviousParse.Tag = miParsePrevious;
 			tbbtnPreviousSentence.Tag = miSentencePrevious;
 			tbbtnUseThisParse.Tag = miUseThisParse;
 			tbbtnSaveForTreeTran.Tag = miSaveForTreeTran;
+			tbbtnDisambiguateInFLEx.Tag = miDisambiguateInFLEx;
 		}
 
 		private void InitStatusBar()
@@ -315,7 +370,6 @@ namespace SIL.PcPatrBrowser
 				tbbtnLastSentence.Enabled = false;
 				tbbtnNextParse.Enabled = false;
 				tbbtnNextSentence.Enabled = false;
-				tbbtnOpenAnalysis.Enabled = true;
 				tbbtnPreviousParse.Enabled = false;
 				tbbtnPreviousSentence.Enabled = false;
 				tbbtnUseThisParse.Enabled = false;
@@ -492,15 +546,7 @@ namespace SIL.PcPatrBrowser
 					case Keys.Left:
 						miParsePrevious_Click(sender, e);
 						break;
-					case Keys.OemQuestion: // fall through
-					case Keys.L:
-						miUseThisParse_Click(sender, e);
-						break;
 				}
-			}
-			else if (e.Control && e.Shift && e.KeyCode == Keys.Down)
-			{
-				miUseThisParseNextSentence_Click(sender, e);
 			}
 		}
 
@@ -562,6 +608,7 @@ namespace SIL.PcPatrBrowser
 			this.miFileSaveLanguage = new System.Windows.Forms.MenuItem();
 			this.miFileSaveLangAs = new System.Windows.Forms.MenuItem();
 			this.miSaveForTreeTran = new System.Windows.Forms.MenuItem();
+			this.miDisambiguateInFLEx = new System.Windows.Forms.MenuItem();
 			this.menuItem9 = new System.Windows.Forms.MenuItem();
 			this.miExit = new System.Windows.Forms.MenuItem();
 			this.miView = new System.Windows.Forms.MenuItem();
@@ -587,7 +634,7 @@ namespace SIL.PcPatrBrowser
 			this.miParseNext = new System.Windows.Forms.MenuItem();
 			this.miParseLast = new System.Windows.Forms.MenuItem();
 			this.menuItem4 = new System.Windows.Forms.MenuItem();
-			this.miParserGoTo = new System.Windows.Forms.MenuItem();
+			this.miParseGoTo = new System.Windows.Forms.MenuItem();
 			this.miUseThisParse = new System.Windows.Forms.MenuItem();
 			this.miUseThisParseNextSentence = new System.Windows.Forms.MenuItem();
 			this.miCancelUsingThisParse = new System.Windows.Forms.MenuItem();
@@ -602,25 +649,23 @@ namespace SIL.PcPatrBrowser
 			this.splitterBetweenTreeAndFeat = new System.Windows.Forms.Splitter();
 			this.pnlFeatureStructure = new System.Windows.Forms.Panel();
 			this.tbMain = new System.Windows.Forms.ToolBar();
-			this.tbbtnOpenAnalysis = new System.Windows.Forms.ToolBarButton();
+			this.tbbtnSeparator = new System.Windows.Forms.ToolBarButton();
 			this.tbbtnSeparator1 = new System.Windows.Forms.ToolBarButton();
 			this.tbbtnSeparator2 = new System.Windows.Forms.ToolBarButton();
+			this.tbbtnSeparator3 = new System.Windows.Forms.ToolBarButton();
+			this.tbbtnSeparator4 = new System.Windows.Forms.ToolBarButton();
 			this.tbbtnRefresh = new System.Windows.Forms.ToolBarButton();
-			this.tbbtbSeparator4 = new System.Windows.Forms.ToolBarButton();
-			this.tbbtbSeparator5 = new System.Windows.Forms.ToolBarButton();
 			this.tbbtnFirstSentence = new System.Windows.Forms.ToolBarButton();
 			this.tbbtnPreviousSentence = new System.Windows.Forms.ToolBarButton();
 			this.tbbtnNextSentence = new System.Windows.Forms.ToolBarButton();
 			this.tbbtnLastSentence = new System.Windows.Forms.ToolBarButton();
-			this.tbbtnSeparator = new System.Windows.Forms.ToolBarButton();
-			this.tbbtnSeparator3 = new System.Windows.Forms.ToolBarButton();
 			this.tbbtnFirstParse = new System.Windows.Forms.ToolBarButton();
 			this.tbbtnPreviousParse = new System.Windows.Forms.ToolBarButton();
 			this.tbbtnNextParse = new System.Windows.Forms.ToolBarButton();
 			this.tbbtnLastParse = new System.Windows.Forms.ToolBarButton();
 			this.tbbtnUseThisParse = new System.Windows.Forms.ToolBarButton();
-			this.tbbtnSeparator6 = new System.Windows.Forms.ToolBarButton();
 			this.tbbtnSaveForTreeTran = new System.Windows.Forms.ToolBarButton();
+			this.tbbtnDisambiguateInFLEx = new System.Windows.Forms.ToolBarButton();
 			this.ilToolBar = new System.Windows.Forms.ImageList(this.components);
 			this.pnlRule.SuspendLayout();
 			this.SuspendLayout();
@@ -634,7 +679,8 @@ namespace SIL.PcPatrBrowser
 					this.miView,
 					this.miSentence,
 					this.miParse,
-					this.miLanguage
+					this.miLanguage,
+					this.miDisambiguateInFLEx,
 				}
 			);
 			//
@@ -818,13 +864,13 @@ namespace SIL.PcPatrBrowser
 			// miSentencePrevious
 			//
 			this.miSentencePrevious.Index = 1;
-			this.miSentencePrevious.Text = "&Previous Sentence";
+			this.miSentencePrevious.Text = "&Previous Sentence\tCtrl+Up";
 			this.miSentencePrevious.Click += new System.EventHandler(this.miSentencePrevious_Click);
 			//
 			// miSentenceNext
 			//
 			this.miSentenceNext.Index = 2;
-			this.miSentenceNext.Text = "&Next Sentence";
+			this.miSentenceNext.Text = "&Next Sentence\tCtrl+Down";
 			this.miSentenceNext.Click += new System.EventHandler(this.miSentenceNext_Click);
 			//
 			// miSentenceLast
@@ -855,7 +901,7 @@ namespace SIL.PcPatrBrowser
 					this.miParseNext,
 					this.miParseLast,
 					this.menuItem4,
-					this.miParserGoTo,
+					this.miParseGoTo,
 					this.miUseThisParse,
 					this.miUseThisParseNextSentence,
 					this.miCancelUsingThisParse
@@ -872,13 +918,13 @@ namespace SIL.PcPatrBrowser
 			// miParsePrevious
 			//
 			this.miParsePrevious.Index = 1;
-			this.miParsePrevious.Text = "&Previous Parse";
+			this.miParsePrevious.Text = "&Previous Parse\tCtrl+Left";
 			this.miParsePrevious.Click += new System.EventHandler(this.miParsePrevious_Click);
 			//
 			// miParseNext
 			//
 			this.miParseNext.Index = 2;
-			this.miParseNext.Text = "&Next Parse";
+			this.miParseNext.Text = "&Next Parse\tCtrl+Right";
 			this.miParseNext.Click += new System.EventHandler(this.miParseNext_Click);
 			//
 			// miParseLast
@@ -894,9 +940,9 @@ namespace SIL.PcPatrBrowser
 			//
 			// miParserGoTo
 			//
-			this.miParserGoTo.Index = 5;
-			this.miParserGoTo.Text = "&Go to Parse";
-			this.miParserGoTo.Click += new System.EventHandler(this.miParserGoTo_Click);
+			this.miParseGoTo.Index = 5;
+			this.miParseGoTo.Text = "&Go to Parse";
+			this.miParseGoTo.Click += new System.EventHandler(this.miParserGoTo_Click);
 			//
 			// miUseThisParse
 			//
@@ -925,6 +971,12 @@ namespace SIL.PcPatrBrowser
 			this.miLanguage.Index = 4;
 			this.miLanguage.Text = "&Language";
 			this.miLanguage.Click += new System.EventHandler(this.miLanguage_Click);
+			//
+			// miDisambiguateInFLEx
+			//
+			this.miDisambiguateInFLEx.Index = 5;
+			this.miDisambiguateInFLEx.Text = "DIsambiguate in FLEx";
+			this.miDisambiguateInFLEx.Click += new System.EventHandler(this.miDisambiguateInFLEx_Click);
 			//
 			// pnlTreeFeat
 			//
@@ -1029,25 +1081,23 @@ namespace SIL.PcPatrBrowser
 			this.tbMain.Buttons.AddRange(
 				new System.Windows.Forms.ToolBarButton[]
 				{
-					this.tbbtnOpenAnalysis,
-					this.tbbtnSeparator1,
-					this.tbbtnSeparator2,
 					this.tbbtnRefresh,
-					this.tbbtbSeparator4,
-					this.tbbtbSeparator5,
+					this.tbbtnSeparator,
 					this.tbbtnFirstSentence,
 					this.tbbtnPreviousSentence,
 					this.tbbtnNextSentence,
 					this.tbbtnLastSentence,
-					this.tbbtnSeparator,
-					this.tbbtnSeparator3,
+					this.tbbtnSeparator1,
 					this.tbbtnFirstParse,
 					this.tbbtnPreviousParse,
 					this.tbbtnNextParse,
 					this.tbbtnLastParse,
+					this.tbbtnSeparator2,
 					this.tbbtnUseThisParse,
-					this.tbbtnSeparator6,
-					this.tbbtnSaveForTreeTran
+					this.tbbtnSeparator3,
+					this.tbbtnSaveForTreeTran,
+					this.tbbtnSeparator4,
+					this.tbbtnDisambiguateInFLEx
 				}
 			);
 			this.tbMain.DropDownArrows = true;
@@ -1057,15 +1107,10 @@ namespace SIL.PcPatrBrowser
 			this.tbMain.ShowToolTips = true;
 			this.tbMain.Size = new System.Drawing.Size(592, 28);
 			this.tbMain.TabIndex = 0;
+			this.tbMain.Appearance = ToolBarAppearance.Flat;
 			this.tbMain.ButtonClick += new System.Windows.Forms.ToolBarButtonClickEventHandler(
 				this.tbMain_ButtonClick
 			);
-			//
-			// tbbtnOpenAnalysis
-			//
-			this.tbbtnOpenAnalysis.ImageIndex = 8;
-			this.tbbtnOpenAnalysis.Name = "tbbtnOpenAnalysis";
-			this.tbbtnOpenAnalysis.ToolTipText = "Open Log or Analysis File";
 			//
 			// tbbtnSeparator1
 			//
@@ -1080,116 +1125,91 @@ namespace SIL.PcPatrBrowser
 			// tbbtnRefresh
 			//
 			this.tbbtnRefresh.Enabled = false;
-			this.tbbtnRefresh.ImageIndex = 9;
+			this.tbbtnRefresh.ImageIndex = 0;
 			this.tbbtnRefresh.Name = "tbbtnRefresh";
 			this.tbbtnRefresh.ToolTipText = "Refresh";
-			//
-			// tbbtbSeparator4
-			//
-			this.tbbtbSeparator4.Name = "tbbtbSeparator4";
-			this.tbbtbSeparator4.Style = System.Windows.Forms.ToolBarButtonStyle.Separator;
-			//
-			// tbbtbSeparator5
-			//
-			this.tbbtbSeparator5.Name = "tbbtbSeparator5";
-			this.tbbtbSeparator5.Style = System.Windows.Forms.ToolBarButtonStyle.Separator;
-			//
-			// tbbtnFirstSentence
-			//
-			this.tbbtnFirstSentence.ImageIndex = 0;
-			this.tbbtnFirstSentence.Name = "tbbtnFirstSentence";
-			this.tbbtnFirstSentence.ToolTipText = "First Sentence";
-			//
-			// tbbtnPreviousSentence
-			//
-			this.tbbtnPreviousSentence.ImageIndex = 1;
-			this.tbbtnPreviousSentence.Name = "tbbtnPreviousSentence";
-			this.tbbtnPreviousSentence.ToolTipText = "Previous Sentence";
-			//
-			// tbbtnNextSentence
-			//
-			this.tbbtnNextSentence.ImageIndex = 2;
-			this.tbbtnNextSentence.Name = "tbbtnNextSentence";
-			this.tbbtnNextSentence.ToolTipText = "Next Sentence";
-			//
-			// tbbtnLastSentence
-			//
-			this.tbbtnLastSentence.ImageIndex = 3;
-			this.tbbtnLastSentence.Name = "tbbtnLastSentence";
-			this.tbbtnLastSentence.ToolTipText = "Last Sentence";
-			//
-			// tbbtnSeparator
-			//
-			this.tbbtnSeparator.Name = "tbbtnSeparator";
-			this.tbbtnSeparator.Style = System.Windows.Forms.ToolBarButtonStyle.Separator;
 			//
 			// tbbtnSeparator3
 			//
 			this.tbbtnSeparator3.Name = "tbbtnSeparator3";
 			this.tbbtnSeparator3.Style = System.Windows.Forms.ToolBarButtonStyle.Separator;
 			//
+			// tbbtnFirstSentence
+			//
+			this.tbbtnFirstSentence.ImageIndex = 1;
+			this.tbbtnFirstSentence.Name = "tbbtnFirstSentence";
+			this.tbbtnFirstSentence.ToolTipText = "First Sentence (Ctrl+1)";
+			//
+			// tbbtnPreviousSentence
+			//
+			this.tbbtnPreviousSentence.ImageIndex = 2;
+			this.tbbtnPreviousSentence.Name = "tbbtnPreviousSentence";
+			this.tbbtnPreviousSentence.ToolTipText = "Previous Sentence (Alt+Up)";
+			//
+			// tbbtnNextSentence
+			//
+			this.tbbtnNextSentence.ImageIndex = 3;
+			this.tbbtnNextSentence.Name = "tbbtnNextSentence";
+			this.tbbtnNextSentence.ToolTipText = "Next Sentence (Alt+Down)";
+			//
+			// tbbtnLastSentence
+			//
+			this.tbbtnLastSentence.ImageIndex = 4;
+			this.tbbtnLastSentence.Name = "tbbtnLastSentence";
+			this.tbbtnLastSentence.ToolTipText = "Last Sentence (Ctrl+L)";
+			//
+			// tbbtnSeparator
+			//
+			this.tbbtnSeparator.Name = "tbbtnSeparator";
+			this.tbbtnSeparator.Style = System.Windows.Forms.ToolBarButtonStyle.Separator;
+			//
 			// tbbtnFirstParse
 			//
-			this.tbbtnFirstParse.ImageIndex = 4;
+			this.tbbtnFirstParse.ImageIndex = 5;
 			this.tbbtnFirstParse.Name = "tbbtnFirstParse";
-			this.tbbtnFirstParse.ToolTipText = "First Parse";
+			this.tbbtnFirstParse.ToolTipText = "First Parse (Crl+Shift+1)";
 			//
 			// tbbtnPreviousParse
 			//
-			this.tbbtnPreviousParse.ImageIndex = 5;
+			this.tbbtnPreviousParse.ImageIndex = 6;
 			this.tbbtnPreviousParse.Name = "tbbtnPreviousParse";
-			this.tbbtnPreviousParse.ToolTipText = "Previous Parse";
+			this.tbbtnPreviousParse.ToolTipText = "Previous Parse (Alt+Left)";
 			//
 			// tbbtnNextParse
 			//
-			this.tbbtnNextParse.ImageIndex = 6;
+			this.tbbtnNextParse.ImageIndex = 7;
 			this.tbbtnNextParse.Name = "tbbtnNextParse";
-			this.tbbtnNextParse.ToolTipText = "Next Parse";
+			this.tbbtnNextParse.ToolTipText = "Next Parse (Alt+Right)";
 			//
 			// tbbtnLastParse
 			//
-			this.tbbtnLastParse.ImageIndex = 7;
+			this.tbbtnLastParse.ImageIndex = 8;
 			this.tbbtnLastParse.Name = "tbbtnLastParse";
-			this.tbbtnLastParse.ToolTipText = "Last Parse";
+			this.tbbtnLastParse.ToolTipText = "Last Parse (Ctrl+Shift+L)";
 			//
 			// tbbtnUseThisParse
 			//
-			this.tbbtnUseThisParse.ImageIndex = 10;
+			this.tbbtnUseThisParse.ImageIndex = 9;
 			this.tbbtnUseThisParse.Name = "tbbtnUseThisParse";
-			this.tbbtnUseThisParse.ToolTipText = "Use This Parse";
+			this.tbbtnUseThisParse.ToolTipText = "Use This Parse (Ctrl+U)";
 			//
-			// tbbtnSeparator6
+			// tbbtnSeparator4
 			//
-			this.tbbtnSeparator6.Name = "tbbtnSeparator6";
-			this.tbbtnSeparator6.Style = System.Windows.Forms.ToolBarButtonStyle.Separator;
+			this.tbbtnSeparator4.Name = "tbbtnSeparator4";
+			this.tbbtnSeparator4.Style = System.Windows.Forms.ToolBarButtonStyle.Separator;
 			//
 			// tbbtnSaveForTreeTran
 			//
-			this.tbbtnSaveForTreeTran.ImageIndex = 11;
+			this.tbbtnSaveForTreeTran.ImageIndex = 10;
 			this.tbbtnSaveForTreeTran.Name = "tbbtnSaveForTreeTran";
 			this.tbbtnSaveForTreeTran.Style = System.Windows.Forms.ToolBarButtonStyle.ToggleButton;
-			this.tbbtnSaveForTreeTran.ToolTipText = "Save for TreeTran";
+			this.tbbtnSaveForTreeTran.ToolTipText = "Save for TreeTran (Ctrl+T)";
 			//
-			// ilToolBar
+			// tbbtnDisambiguateInFLEx
 			//
-			this.ilToolBar.ImageStream = (
-				(System.Windows.Forms.ImageListStreamer)(
-					resources.GetObject("ilToolBar.ImageStream")
-				)
-			);
-			this.ilToolBar.TransparentColor = System.Drawing.Color.Fuchsia;
-			this.ilToolBar.Images.SetKeyName(0, "");
-			this.ilToolBar.Images.SetKeyName(1, "");
-			this.ilToolBar.Images.SetKeyName(2, "");
-			this.ilToolBar.Images.SetKeyName(3, "");
-			this.ilToolBar.Images.SetKeyName(4, "");
-			this.ilToolBar.Images.SetKeyName(5, "");
-			this.ilToolBar.Images.SetKeyName(6, "");
-			this.ilToolBar.Images.SetKeyName(7, "");
-			this.ilToolBar.Images.SetKeyName(8, "");
-			this.ilToolBar.Images.SetKeyName(9, "Refresh.bmp");
-			this.ilToolBar.Images.SetKeyName(10, "yes.png");
-			this.ilToolBar.Images.SetKeyName(11, "TreeTranOutput.png");
+			this.tbbtnDisambiguateInFLEx.ImageIndex = 11;
+			this.tbbtnDisambiguateInFLEx.Name = "tbbtnDisambiguateInFLEx";
+			this.tbbtnDisambiguateInFLEx.ToolTipText = "Disambiguate in FLEx (Ctrl+D)";
 			//
 			// PcPatrBrowserApp
 			//
@@ -2208,6 +2228,35 @@ namespace SIL.PcPatrBrowser
 			miSaveForTreeTran.Checked = !miSaveForTreeTran.Checked;
 			tbbtnSaveForTreeTran.Pushed = miSaveForTreeTran.Checked;
 			;
+		}
+		private void miDisambiguateInFLEx_Click(object sender, EventArgs e)
+		{
+			DisambiguateInFLExClicked?.Invoke(this, PropertiesChosen);
+		}
+		protected override bool ProcessCmdKey(ref Message msg, Keys keyData)
+		{
+			if (keyData == (Keys.Control | Keys.Down))
+			{
+				miSentenceNext_Click(this, EventArgs.Empty);
+				return true;
+			}
+			if (keyData == (Keys.Control | Keys.Left))
+			{
+				miParsePrevious_Click(this, EventArgs.Empty);
+				return true;
+			}
+			if (keyData == (Keys.Control | Keys.Right))
+			{
+				miParseNext_Click(this, EventArgs.Empty);
+				return true;
+			}
+			if (keyData == (Keys.Control | Keys.Up))
+			{
+				miSentencePrevious_Click(this, EventArgs.Empty);
+				return true;
+			}
+
+			return base.ProcessCmdKey(ref msg, keyData);
 		}
 	}
 }

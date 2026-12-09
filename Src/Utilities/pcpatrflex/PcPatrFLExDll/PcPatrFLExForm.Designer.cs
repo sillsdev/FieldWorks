@@ -68,7 +68,7 @@ namespace SIL.PcPatrFLEx
 			resources.ApplyResources(this.btnParse, "btnParse");
 			this.btnParse.Name = "btnParse";
 			this.btnParse.UseVisualStyleBackColor = true;
-			this.btnParse.Click += new System.EventHandler(this.Parse_Click);
+			this.btnParse.Click += new System.EventHandler(this.ParseSegments_Click);
 			// 
 			// splitContainer1
 			// 
@@ -157,7 +157,7 @@ namespace SIL.PcPatrFLEx
 			resources.ApplyResources(this.btnDisambiguate, "btnDisambiguate");
 			this.btnDisambiguate.Name = "btnDisambiguate";
 			this.btnDisambiguate.UseVisualStyleBackColor = true;
-			this.btnDisambiguate.Click += new System.EventHandler(this.Disambiguate_Click);
+			this.btnDisambiguate.Click += new System.EventHandler(this.ParseText_Click);
 			// 
 			// gbRootGloss
 			// 
