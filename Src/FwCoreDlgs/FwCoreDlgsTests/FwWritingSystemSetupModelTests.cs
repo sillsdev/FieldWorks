@@ -1698,6 +1698,26 @@ namespace SIL.FieldWorks.FwCoreDlgs
 		}
 
 		[Test]
+		public void Save_ListUpdatedHandlerThrows_UnitOfWorkCloses()
+		{
+			SetUpProjectWithData();
+			Cache.ActionHandlerAccessor.EndUndoTask();
+			var testModel = new FwWritingSystemSetupModel(Cache.LangProject, FwWritingSystemSetupModel.ListType.Analysis,
+				Cache.ServiceLocator.WritingSystemManager, Cache)
+			{
+				ConfirmDeleteWritingSystem = label => true
+			};
+			testModel.WritingSystemListUpdated += (sender, args) => throw new InvalidOperationException("refresh failed");
+			testModel.SelectWs("tpi");
+			testModel.GetRightClickMenuItems().First(item => item.MenuText.Contains("Delete")).ClickHandler(this, EventArgs.Empty);
+
+			// SUT
+			Assert.Throws<InvalidOperationException>(() => testModel.Save());
+
+			Assert.That(Cache.ActionHandlerAccessor.CurrentDepth, Is.EqualTo(0));
+		}
+
+		[Test]
 		public void Save_DeletedWs_ExistsInOtherList_WsHidden(
 			[Values(FwWritingSystemSetupModel.ListType.Vernacular, FwWritingSystemSetupModel.ListType.Analysis)]
 			FwWritingSystemSetupModel.ListType type)

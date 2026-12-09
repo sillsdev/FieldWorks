@@ -772,9 +772,6 @@ namespace SIL.FieldWorks.FwCoreDlgs
 				{
 					uowHelper.RollBack = false;
 				}
-			}
-			finally
-			{
 				listChanged = CurrentWsListChanged;
 				// A view still showing a deleted writing system cannot draw it, so views refresh
 				// before closing the unit of work sends them the changed data.
@@ -782,8 +779,10 @@ namespace SIL.FieldWorks.FwCoreDlgs
 				{
 					WritingSystemListUpdated?.Invoke(this, EventArgs.Empty);
 				}
-				if (uowHelper != null)
-					uowHelper.Dispose();
+			}
+			finally
+			{
+				uowHelper?.Dispose();
 			}
 			if (needsRefresh && !listChanged)
 			{
