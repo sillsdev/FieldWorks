@@ -989,9 +989,12 @@ namespace SIL.FieldWorks.XWorks.MorphologyEditor
 		/// <summary>
 		/// The distinct objects that use <paramref name="natClass"/>: phonological rules and
 		/// affix processes whose contexts refer to it, then environments whose text names its
-		/// abbreviation. Allomorphs are not included, since an allomorph uses a natural class
-		/// through an environment that names it. The users are found as the sequence is read,
-		/// so reading only part of it does only part of the search.
+		/// abbreviation. When several classes share an abbreviation, environments naming it
+		/// are credited only to the last of them in the project's natural class list, the class
+		/// the HermitCrab parser resolves the abbreviation to. Allomorphs are not included,
+		/// since an allomorph uses a natural class through an environment that names it. The
+		/// users are found as the sequence is read, so reading only part of it does only part
+		/// of the search.
 		/// </summary>
 		internal static IEnumerable<ICmObject> GetUsers(IPhNaturalClass natClass)
 		{
@@ -1019,6 +1022,14 @@ namespace SIL.FieldWorks.XWorks.MorphologyEditor
 			string abbr = natClass.Abbreviation.BestAnalysisAlternative.Text;
 
 			IPhPhonData phonData = natClass.Cache.LangProject.PhonologicalDataOA;
+
+			// HermitCrab resolves a shared abbreviation to the last class that has it, so only
+			// that class is named by environments that use the abbreviation.
+			IPhNaturalClass resolved = phonData.NaturalClassesOS.LastOrDefault(
+				nc => nc.Abbreviation.BestAnalysisAlternative.Text == abbr);
+			if (resolved != natClass)
+				yield break;
+
 			foreach (IPhEnvironment env in phonData.EnvironmentsOS)
 			{
 				// A referring environment is a single user of an NC,

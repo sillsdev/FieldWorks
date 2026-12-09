@@ -111,6 +111,37 @@ namespace SIL.FieldWorks.XWorks.MorphologyEditor
 		}
 
 		/// <summary>
+		/// An environment names a shared abbreviation's class by text alone, so it is credited
+		/// to the class HermitCrab resolves the abbreviation to: the last one in the list.
+		/// </summary>
+		[Test]
+		public void SharedAbbreviation_CreditsEnvironmentToTheLastClassOnly()
+		{
+			IPhNCSegments first = AddSegmentNaturalClass("Vowels", "V");
+			IPhNCSegments last = AddSegmentNaturalClass("Voiced", "V");
+			AddEnvironment("/ _ [V]");
+
+			Assert.That(RuleFormulaControl.CountUsages(first), Is.EqualTo(0));
+			Assert.That(RuleFormulaControl.CountUsages(last), Is.EqualTo(1));
+		}
+
+		/// <summary>
+		/// Rules refer to the class itself rather than its abbreviation, so a rule using a class
+		/// that shares its abbreviation is still that class's use.
+		/// </summary>
+		[Test]
+		public void SharedAbbreviation_StillCountsRulesForEachClass()
+		{
+			IPhNCSegments first = AddSegmentNaturalClass("Vowels", "V");
+			IPhNCSegments last = AddSegmentNaturalClass("Voiced", "V");
+			AddStrucDescNCContext(AddRegularRule("rule A"), first);
+			AddEnvironment("/ _ [V]");
+
+			Assert.That(RuleFormulaControl.CountUsages(first), Is.EqualTo(1));
+			Assert.That(RuleFormulaControl.CountUsages(last), Is.EqualTo(1));
+		}
+
+		/// <summary>
 		/// A class with no abbreviation reads back as the "***" placeholder, which must not
 		/// match an environment that happens to contain that text.
 		/// </summary>
