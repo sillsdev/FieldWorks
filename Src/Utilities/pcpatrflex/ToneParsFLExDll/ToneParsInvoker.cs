@@ -420,9 +420,11 @@ namespace SIL.ToneParsFLEx
 					continue;
 				sb.Append("<Morph>\n");
 				sb.Append("<MoForm DbRef=\"");
-				sb.Append(alloHvos[i]);
+				if (i < alloHvos.Length)
+					sb.Append(alloHvos[i]);
 				sb.Append("\" Label=\"");
-				sb.Append(alloForms[i]);
+				if (i < alloForms.Length)
+					sb.Append(alloForms[i]);
 				sb.Append("\" wordType=\"\"/>\n"); // we hope wordType is not used
 				sb.Append("<MSI DbRef=\"");
 				sb.Append(msa);
