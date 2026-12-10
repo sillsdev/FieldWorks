@@ -188,16 +188,18 @@ The order of items inside the phase matters only where a dependency is noted. Th
 | Static | Location | Action |
 |---|---|---|
 | `_configNodeToTypeMap` | `ConfiguredLcmGenerator.cs:1206` | Dead (never read or written). Delete. |
-| `s_reportedNodes` | `ConfiguredLcmGenerator.cs:852` (`#if DEBUG`) | Delete, or make `ShowConfigDebugInfo` stateless. |
-| `AssemblyFile` / `AssemblyMap` | `ConfiguredLcmGenerator.cs:67,72,96,1305,1452-1456` | Replace with a type resolver on `GeneratorSettings` (`Func<string, Type>` or a small interface). The production default resolves `"SIL.LCModel.DomainImpl." + name` from the LCM assembly. Tests pass a resolver for their fake model. This also removes the unlocked write to `AssemblyMap` from generation threads. About 40 test sites set `AssemblyFile = "xWorksTests"` today (`ConfiguredLcmGeneratorTests`, `CssGeneratorTests`, `UploadToWebonaryControllerTests`, plus the XHTML suite); change them all to the resolver. |
+| `s_reportedNodes` | `ConfiguredLcmGenerator.cs:852` (`#if DEBUG`) | Move the set to `GeneratorSettings` (`ReportedNodes`, Debug builds only). `ShowConfigDebugInfo` stays a static function and takes the settings. A node is reported once per settings object, and the trace writes its message. |
+| `AssemblyFile` / `AssemblyMap` | `ConfiguredLcmGenerator.cs:67,72,96,1305,1452-1456` | Replace with an optional `TypeResolver` (`internal Func<string, Type>`) on the root `ConfigurableDictionaryNode`. It cannot go on `GeneratorSettings`, because the type lookup is reached from callers that have no settings object: CSS class names, the configuration dialog, and the Webonary upload. With no resolver the class comes from the LCM assembly, by name and then by `"SIL.LCModel.DomainImpl." + name`. A resolver's answer is final, with no fallback to LCM. Tests set the resolver on the root node they build for their fake model. This also removes the unlocked write to `AssemblyMap` from generation threads. 36 tests set `AssemblyFile = "xWorksTests"` (`ConfiguredLcmGeneratorTests`, `CssGeneratorTests`, `UploadToWebonaryControllerTests`); change them all, and remove the `Init()` calls that reset it. |
 | `DictionaryConfigurationModel.NoteInParaStyles` | `DictionaryConfigurationModel.cs:104` | Make it `static readonly IReadOnlyCollection<string>`. |
-| `lock (settings.PropertyTable)` | `ConfiguredLcmGenerator.cs:1134` | Replace with a lock object owned by the settings. (The code moves with the media resolver in 0.E.) |
+| `lock (settings.PropertyTable)` | `ConfiguredLcmGenerator.cs:1134` | Replace with `GeneratorSettings.MediaFileLock`, public and settable. Two settings objects that export to one folder at the same time must share one lock. The JSON export builds two (`LcmJsonGenerator.SavePublishedJsonWithStyles`) and shares it. (The code moves with the media resolver in 0.E.) |
+
+**Status (2026-12-03):** implemented as the table describes on branch `remove-generator-static-state`, PR #1280, which is open.
 
 ### 0.B Decompose `PropertyTable` and `RecordClerk` out of the contract
 
 **`GeneratorSettings`** (`ConfiguredLcmGenerator.cs:3547-3600`):
 - Remove `ReadOnlyPropertyTable PropertyTable` and both constructors that take a `PropertyTable`.
-- Add `LcmStyleSheet StyleSheet` (the class is already in liblcm, `DomainServices/LcmStyleSheet.cs`), the type resolver from 0.A, the media resolver (0.E), the scheduler (0.F), and the entry-source sort kind (0.C).
+- Add `LcmStyleSheet StyleSheet` (the class is already in liblcm, `DomainServices/LcmStyleSheet.cs`), the media resolver (0.E), the scheduler (0.F), and the entry-source sort kind (0.C). The type resolver from 0.A is on the root configuration node, not here.
 - Make `ContentGenerator` and `StylesGenerator` required constructor arguments. Remove the defaults `new LcmXhtmlGenerator()` / `new CssGenerator()` (`:3549-3550`).
 
 **Interfaces:**
@@ -254,7 +256,7 @@ The order of items inside the phase matters only where a dependency is noted. Th
   - the settings flags `UseRelativePaths`, `UseUri`, `CopyFiles`, and `ExportPath`
   - the media use of `IsWebExport` (the WAV-to-MP3 decision, `:1126`)
 - **`IsWebExport` and `IsXhtmlExport` stay on `GeneratorSettings` unchanged.** `LcmXhtmlGenerator.WriteNodeId` (`:569`) uses them to leave out the preview-only `nodeId`, `sourceGuid`, and `sourceField` attributes.
-- **FW implementation, `FwExportMediaResolver`:** carries today's relative-path, copy, dedupe, and MP3-conversion behavior, owns the lock from 0.A, and is configured with the flags the export code passes today.
+- **FW implementation, `FwExportMediaResolver`:** carries today's relative-path, copy, dedupe, and MP3-conversion behavior, owns the lock from 0.A, and is configured with the flags the export code passes today. `GeneratorSettings.MediaFileLock` is removed. The JSON export's two settings objects must then share one resolver, as they share the lock today.
 - **Word export stops copying media (approved behavior change).** Today `SavePublishedDocx` sets `copyFiles = true` with the .docx folder as the export path (`LcmWordGenerator.cs:79-81`). So pictures, and audio converted to MP3, are copied next to the .docx even though pictures are embedded and Word ignores audio. FW's Word export uses a resolver that returns the original file's absolute path. FW's release notes say the loose media files no longer appear.
 - **liblcm default (added in Phase 1):** returns the absolute path or a `file://` URI.
 - **Callers:** the preview driver's direct use of `CopyFileSafely` for the current-entry marker image (`LcmXhtmlGenerator.cs:157`) moves to the FW resolver.
@@ -470,7 +472,7 @@ Split into four items. 0.O-0 adds the tests that the other three, and 0.L, rely 
 - **Copy the files cleaned in Phase 0** into the project, under `DictionaryConfiguration/`, `Generation/`, `Generation/Xhtml/`, and `Generation/Word/`. Change namespaces to `SIL.LCModel.DictionaryConfiguration[.Generation[.Xhtml|.Word]]`.
 - **Copy, don't `git mv`.** The repos have no shared history. Each moved file's header comment records its FW origin path and commit (`412ee26b8` or the Phase 0 tip).
 - **Package downgrades:** liblcm treats `NU1605` as an error (`Directory.Build.props:19`). The scratch compile will have shown any downgrade first; if one appears, pin the version in the new project.
-- **The default type resolver** resolves `"SIL.LCModel.DomainImpl." + name` from `typeof(CmObject).Assembly` (`SIL.LCModel`).
+- **Type lookup with no `TypeResolver`** on the root node uses the `SIL.LCModel` assembly (`typeof(LcmCache).Assembly`), by name and then by `"SIL.LCModel.DomainImpl." + name`, as 0.A left it.
 - **Visibility:** apply the API decisions. Public: group A, option 3 read-only queries, and the explicit mutation methods. Internal: everything else. The test-only internals (`AreThereEnabledSubsensesWithNumberingStyle`, `GenerateContentForFieldByReflection`, `IsCollectionType`, `ShouldThisSenseBeNumbered`, `LookupComplexEntryType`) stay internal and are reached through the `InternalsVisibleTo` above.
 - **Group A members** become public:
   - engine and model: `GenerateContentForEntry`, `BuildNodeList`, `GetWsForEntryType`, `IsEntryStyleRtl`, `GetPropertyTypeForConfigurationNode` + `PropertyType`, `GetTypeForConfigurationNode`, `IsBlockProperty`, `IsCollectionNode`, `IsFactoredReference`, `GetCustomFieldFlid`, `GetClassNameForCustomFieldParent`, node `IsHeadWord`/`IsMainEntry`, model `IsReversal`/`IsClassified`/`IsHybrid`, `NoteInParaStyles`, `LoudSpeaker`/`MovieCamera`, `IsListItemSelectedForExport` (used by `DictionaryExportService.IsGenerated`), node `LabelLocalizer` (0.I)
@@ -501,7 +503,7 @@ Split into four items. 0.O-0 adds the tests that the other three, and 0.L, rely 
 - **New test project** in `LCM.sln`, targeting `net462;net8.0` like `SIL.LCModel.Tests`, and **published as a package** the same way `SIL.LCModel.Tests` is. FW's remaining tests reference it (2.C). It contains the public `DictionaryConfigurationTestHelpers` class from 0.M.
 - **Move with their subjects:** `ConfiguredLcmGeneratorTests`, `CssGeneratorTests` (minus preview CSS), `LcmWordGeneratorTests`, `ConfigurableDictionaryNodeTests`, `DictionaryConfigurationModelTests`, `DictionaryNodeOptionsTests`, `DictionaryPublicationDecoratorTests`, `FirstAlphaMigratorTests`, `FirstBetaMigratorTests`, `DictConfigModelExtTests`, `ReversalIndexServicesTests`, and the moving parts of `DictionaryConfigurationMigratorTests` and `DictionaryConfigurationUtilsTests`.
 - **Test fixtures:** the tests use the real `LcmXhtmlGenerator`, `CssGenerator`, and `LcmWordGenerator`, so no stand-in writers are needed. Bring:
-  - the fake `DomainImpl` model classes that xWorksTests currently provides through `AssemblyFile = "xWorksTests"`, now supplied through the type resolver
+  - the fake `DomainImpl` model classes that xWorksTests currently provides through `AssemblyFile = "xWorksTests"`, now supplied through `TypeResolver` on the root node (`TestModelTypes.Resolve`)
   - the helpers from `ConfiguredXHTMLGeneratorTestHelpers.cs` that the ported tests need
   - the test data from `Src/xWorks/xWorksTests/TestData/`: `AudioFiles/abu2.wav`, `ImageFiles/test_auth_copy_license.jpg`, `ConfigurationSettings/Dictionary/ProjectDictionaryOverrides.css`, and `ConfigurationSettings/ReversalIndex/ProjectReversalOverrides.css`, copied to the output and found through the test-relative paths from 0.M
 - **Move the XHTML suites** (`ConfiguredXHTMLGeneratorTests.cs` 527 KB, `…ReversalTests.cs` 41 KB, `…ClassifiedTests.cs` 26 KB) almost whole, including XHTML markup, letter-head markup, and media markup produced through the default media resolver.
