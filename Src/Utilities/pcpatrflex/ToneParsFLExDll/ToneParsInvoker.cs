@@ -55,6 +55,11 @@ namespace SIL.ToneParsFLEx
 
 		public const string kTPLexicon = "TPlex.txt";
 		public FLExDBExtractor Extractor { get; set; }
+		/// <summary>
+		/// True when the record last converted by ConvertAntToParserFilerXML has fields that
+		/// do not line up, so its result must not be filed.
+		/// </summary>
+		public Boolean RecordIsIncomplete { get; private set; }
 
 		public ToneParsInvoker(
 			string toneParsRuleFile,
@@ -356,6 +361,7 @@ namespace SIL.ToneParsFLEx
 		public Boolean ConvertAntToParserFilerXML(int word)
 		{
 			ParserFilerXMLString = "";
+			RecordIsIncomplete = false;
 			if (word > 0 && AntRecords != null && word < AntRecords.Length)
 			{
 				string record = AntRecords[word];
@@ -382,14 +388,18 @@ namespace SIL.ToneParsFLEx
 						string[] analyses = analysis.Split('%');
 						string[] decomps = decomp.Split('%');
 						string[] underlyings = underlying.Split('%');
-						for (int i = 2; i < analyses.Length - 1; i++)
+						if (decomps.Length != analyses.Length || underlyings.Length != analyses.Length)
+							RecordIsIncomplete = true;
+						for (int i = 2; i < analyses.Length - 1 && !RecordIsIncomplete; i++)
 						{
-							CreateWfiAnalysisElement(sb, analyses[i], decomps[i], underlyings[i]);
+							if (!CreateWfiAnalysisElement(sb, analyses[i], decomps[i], underlyings[i]))
+								RecordIsIncomplete = true;
 						}
 					}
 					else
 					{ // only one analysis
-						CreateWfiAnalysisElement(sb, analysis, decomp, underlying);
+						if (!CreateWfiAnalysisElement(sb, analysis, decomp, underlying))
+							RecordIsIncomplete = true;
 					}
 				}
 				sb.Append("</Wordform>\n");
@@ -399,7 +409,11 @@ namespace SIL.ToneParsFLEx
 			return false;
 		}
 
-		private void CreateWfiAnalysisElement(
+		/// <summary>
+		/// Appends one analysis to sb. Returns false, appending nothing, when the record has a
+		/// different number of form ids than morphemes.
+		/// </summary>
+		private Boolean CreateWfiAnalysisElement(
 			StringBuilder sb,
 			string analysis,
 			string decomp,
@@ -409,21 +423,21 @@ namespace SIL.ToneParsFLEx
 			string[] msaHvos = analysis.Split(' ');
 			string[] alloForms = decomp.Split(DecompSeparationChar);
 			string[] alloHvos = underlying.Split(DecompSeparationChar);
+			if (alloHvos.Length != msaHvos.Count(msa => !IsAnalysisMarker(msa)))
+				return false;
 			sb.Append("<WfiAnalysis>\n");
 			sb.Append("<Morphs>\n");
 			int i = 0;
 			foreach (string msa in msaHvos)
 			{
-				// When using XAmple, we need to check for particles (Prt) as well as words (W).
-				// Hermit Crab only has W's.
-				if (msa == "<" || msa == "W" || msa == "Prt" || msa == ">")
+				if (IsAnalysisMarker(msa))
 					continue;
 				sb.Append("<Morph>\n");
 				sb.Append("<MoForm DbRef=\"");
-				if (i < alloHvos.Length)
+				//if (i < alloHvos.Length)
 					sb.Append(alloHvos[i]);
 				sb.Append("\" Label=\"");
-				if (i < alloForms.Length)
+				//if (i < alloForms.Length)
 					sb.Append(alloForms[i]);
 				sb.Append("\" wordType=\"\"/>\n"); // we hope wordType is not used
 				sb.Append("<MSI DbRef=\"");
@@ -434,6 +448,14 @@ namespace SIL.ToneParsFLEx
 			}
 			sb.Append("</Morphs>\n");
 			sb.Append("</WfiAnalysis>\n");
+			return true;
+		}
+
+		// When using XAmple, we need to check for particles (Prt) as well as words (W).
+		// Hermit Crab only has W's.
+		private static Boolean IsAnalysisMarker(string msa)
+		{
+			return msa == "<" || msa == "W" || msa == "Prt" || msa == ">";
 		}
 
 		private void CreateWordFormElementBegin(string wordform, StringBuilder sb)
@@ -658,7 +680,8 @@ namespace SIL.ToneParsFLEx
 				int wordformEnd = ParserFilerXMLString.Substring(wordformBegin).IndexOf("\"");
 				var wordform = ParserFilerXMLString.Substring(wordformBegin, wordformEnd);
 				IWfiWordform thiswf = GetWordformFromString(wordform);
-				if (thiswf != null)
+				// Filing a partial result would delete the word's existing parser analyses.
+				if (thiswf != null && !RecordIsIncomplete)
 				{
 					var parseResult = XAmpleParser.ProcessParseResults(ParserFilerXMLString, Cache);
 					m_parseFiler.ProcessParse(thiswf, ParserPriority.Low, parseResult);

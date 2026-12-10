@@ -252,5 +252,59 @@ namespace SIL.DisambiguateInFLExDBTests
 			}
 			return result;
 		}
+
+		/// <summary>
+		/// A TonePars record with fewer form ids than morphemes must not delete the word's
+		/// existing parser analysis, and later records must still be filed.
+		/// </summary>
+		[Test]
+		public void MalformedRecordKeepsExistingParserAnalysis()
+		{
+			var (stemForm, stemMsa) = FindAllomorph("mbumbuki");
+			var (suffixForm, suffixMsa) = FindAllomorph("am");
+			var (fiaForm, fiaMsa) = FindAllomorph("fia");
+
+			string goodRecord = "< W " + stemMsa + " > " + suffixMsa + "\n\\d mbumbuki+am\n\\p RootPOS=\n\\u "
+				+ stemForm + "+" + suffixForm + "\n\\w Mbumbukiam\n\n";
+			var firstRun = new AntRecordInvoker(MyCache, goodRecord);
+			firstRun.SaveResultsInDatabase();
+			var wordform = firstRun.GetWordformFromString("Mbumbukiam");
+			Assert.AreEqual(1, wordform.ParserCount, "the clean run should file one parser analysis");
+			var savedAnalysis = wordform.AnalysesOC.Single();
+
+			string malformedRecord = "< W " + stemMsa + " > " + suffixMsa + "\n\\d mbumbuki+am\n\\p RootPOS=\n\\u "
+				+ stemForm + "\n\\w Mbumbukiam\n\n";
+			string laterRecord = "< W " + fiaMsa + " >\n\\d fia\n\\p RootPOS\n\\u " + fiaForm + "\n\\w fia\n\n";
+			var secondRun = new AntRecordInvoker(MyCache, malformedRecord, laterRecord);
+			secondRun.SaveResultsInDatabase();
+
+			Assert.AreEqual(1, secondRun.GetWordformFromString("fia").ParserCount,
+				"the valid record after the malformed one should still be filed");
+			Assert.IsTrue(savedAnalysis.IsValidObject,
+				"the malformed record deleted the parser analysis saved by the clean run");
+		}
+
+		private (string formHvo, string msaHvo) FindAllomorph(string form)
+		{
+			var allomorph = MyCache.ServiceLocator.GetInstance<IMoFormRepository>().AllInstances()
+				.FirstOrDefault(f => f.Form.VernacularDefaultWritingSystem.Text == form
+					&& f.Owner is ILexEntry entry && entry.MorphoSyntaxAnalysesOC.Count > 0);
+			Assert.NotNull(allomorph, "test project has no allomorph " + form);
+			var msa = ((ILexEntry)allomorph.Owner).MorphoSyntaxAnalysesOC.First();
+			return (allomorph.Hvo.ToString(), msa.Hvo.ToString());
+		}
+
+		/// <summary>
+		/// Supplies TonePars output records directly, so a test can file results without running
+		/// TonePars.
+		/// </summary>
+		private class AntRecordInvoker : ToneParsInvoker
+		{
+			public AntRecordInvoker(LcmCache cache, params string[] records)
+				: base("", "", "", '+', cache)
+			{
+				AntRecords = new[] { "" }.Concat(records).ToArray();
+			}
+		}
 	}
 }
