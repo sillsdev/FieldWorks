@@ -11,6 +11,7 @@ using SIL.FieldWorks.Common.ViewsInterfaces;
 using SIL.LCModel;
 using SIL.LCModel.Core.KernelInterfaces;
 using SIL.LCModel.Core.Text;
+using SIL.LCModel.Core.WritingSystems;
 
 namespace SIL.FieldWorks.IText
 {
@@ -22,7 +23,7 @@ namespace SIL.FieldWorks.IText
 	public class InterlinVcMediaLineTests : MemoryOnlyBackendProviderRestoredForEachTestTestBase
 	{
 		private const string SpeakerName = "Speaker Two";
-		private const string MissingFileName = "MediaSplitTest.wav";
+		private const string RecordingFileName = "MediaSplitTest.wav";
 
 		private LCModel.IText m_text;
 		private ISegment m_segment;
@@ -55,7 +56,7 @@ namespace SIL.FieldWorks.IText
 			string mediaLine = DrawMediaLine();
 
 			Assert.That(mediaLine, Does.Contain(ITextStrings.ksMediaNotFound));
-			Assert.That(mediaLine, Does.Contain(MissingFileName));
+			Assert.That(mediaLine, Does.Contain(RecordingFileName));
 			Assert.That(mediaLine, Does.Contain(SpeakerName), "the speaker shows although the recording is missing");
 			Assert.That(mediaLine, Does.Contain("1.00"), "the begin time shows although the recording is missing");
 			Assert.That(mediaLine, Does.Contain("2.50"), "the end time shows although the recording is missing");
@@ -101,7 +102,7 @@ namespace SIL.FieldWorks.IText
 				Assert.That(pictureCount, Is.EqualTo(0), "a clip without both ends cannot be played");
 				Assert.That(mediaLine, Does.Not.Contain(ITextStrings.ksMediaNotFound));
 				Assert.That(mediaLine, Does.Contain(SpeakerName));
-				Assert.That(mediaLine, Does.Contain(MissingFileName));
+				Assert.That(mediaLine, Does.Contain(RecordingFileName));
 			});
 		}
 
@@ -139,7 +140,7 @@ namespace SIL.FieldWorks.IText
 		{
 			var recording = Cache.ServiceLocator.GetInstance<ICmMediaURIFactory>().Create();
 			m_text.MediaFilesOA.MediaURIsOC.Add(recording);
-			recording.MediaURI = "https://example.org/recordings/" + MissingFileName;
+			recording.MediaURI = "https://example.org/recordings/" + RecordingFileName;
 			m_segment.MediaURIRA = recording;
 
 			string mediaLine = DrawMediaLine();
@@ -163,7 +164,7 @@ namespace SIL.FieldWorks.IText
 		[Test]
 		public void AddMedia_RecordingNotFoundWithTimesNoDurationCanHold_ShowsTimesAsGiven()
 		{
-			string notANumber = CultureInfo.CurrentCulture.NumberFormat.NaNSymbol;
+			string notANumber = CultureInfo.InvariantCulture.NumberFormat.NaNSymbol;
 			LinkMissingRecording(notANumber, "1E+300");
 
 			string mediaLine = null;
@@ -190,7 +191,7 @@ namespace SIL.FieldWorks.IText
 		[Test]
 		public void TryGetTimeOffset_NotANumberOrInfinity_ReturnsFalse()
 		{
-			var numberFormat = CultureInfo.CurrentCulture.NumberFormat;
+			var numberFormat = CultureInfo.InvariantCulture.NumberFormat;
 			TimeSpan offset;
 			Assert.That(InterlinVc.TryGetTimeOffset(numberFormat.NaNSymbol, out offset), Is.False);
 			Assert.That(InterlinVc.TryGetTimeOffset(numberFormat.PositiveInfinitySymbol, out offset), Is.False);
@@ -205,20 +206,70 @@ namespace SIL.FieldWorks.IText
 			Assert.That(offset, Is.EqualTo(TimeSpan.FromMilliseconds(2500)));
 		}
 
+		[Test]
+		public void TryGetTimeOffset_DecimalPointUnderGermanSettings_ReadsMilliseconds()
+		{
+			var german = CultureInfo.GetCultureInfo("de-DE");
+			var originalCulture = CultureInfo.CurrentCulture;
+			try
+			{
+				System.Threading.Thread.CurrentThread.CurrentCulture = german;
+				TimeSpan offset;
+				Assert.That(InterlinVc.TryGetTimeOffset("1000.5", out offset), Is.True);
+				Assert.That(offset, Is.EqualTo(TimeSpan.FromMilliseconds(1000.5)),
+					"a period is the decimal point, not a thousands separator");
+			}
+			finally
+			{
+				System.Threading.Thread.CurrentThread.CurrentCulture = originalCulture;
+			}
+		}
+
+		[TestCase(true, false)]
+		[TestCase(false, true)]
+		public void AddMedia_RecordingNotFoundLineAndSegmentInOppositeDirections_ShowsEveryPieceInReverseOrder(
+			bool segmentRightToLeft, bool lineRightToLeft)
+		{
+			int wsRightToLeft = AddRightToLeftWs();
+			if (segmentRightToLeft)
+				SetSegmentWs(wsRightToLeft);
+			LinkMissingRecording("1000", "2500");
+
+			int pictureCount = -1;
+			string mediaLine = null;
+			int lineWs = lineRightToLeft ? wsRightToLeft : Cache.DefaultAnalWs;
+			Assert.That(() => mediaLine = DrawMediaLine(lineWs, out pictureCount), Throws.Nothing);
+
+			Assert.That(mediaLine, Does.Contain(ITextStrings.ksMediaNotFound));
+			Assert.That(mediaLine, Does.Contain("1.00"));
+			Assert.That(mediaLine, Does.Contain("2.50"));
+			Assert.That(mediaLine, Does.Contain(SpeakerName));
+			Assert.That(mediaLine, Does.Contain(RecordingFileName));
+			Assert.That(pictureCount, Is.EqualTo(0));
+			// The message leads the line, so in reverse order it is added after the speaker.
+			Assert.That(mediaLine.IndexOf(ITextStrings.ksMediaNotFound, StringComparison.Ordinal),
+				Is.GreaterThan(mediaLine.IndexOf(SpeakerName, StringComparison.Ordinal)));
+		}
+
 		private string DrawMediaLine()
 		{
 			int pictureCount;
 			return DrawMediaLine(out pictureCount);
 		}
 
-		/// <summary>
-		/// Builds the Media line for the test segment, with the Media line shown in the default
-		/// analysis writing system, and returns its text and how many pictures it holds.
-		/// </summary>
 		private string DrawMediaLine(out int pictureCount)
 		{
+			return DrawMediaLine(Cache.DefaultAnalWs, out pictureCount);
+		}
+
+		/// <summary>
+		/// Builds the Media line for the test segment, with the Media line shown in
+		/// <paramref name="lineWs"/>, and returns its text and how many pictures it holds.
+		/// </summary>
+		private string DrawMediaLine(int lineWs, out int pictureCount)
+		{
 			var choices = new InterlinLineChoices(Cache.LanguageProject, Cache.DefaultVernWs, Cache.DefaultAnalWs);
-			choices.Add(InterlinLineChoices.kflidMedia, Cache.DefaultAnalWs);
+			choices.Add(InterlinLineChoices.kflidMedia, lineWs);
 			int mediaLineIndex = -1;
 			for (int i = 0; i < choices.EnabledCount; i++)
 			{
@@ -240,12 +291,32 @@ namespace SIL.FieldWorks.IText
 			}
 		}
 
+		private int AddRightToLeftWs()
+		{
+			CoreWritingSystemDefinition arabic;
+			Cache.ServiceLocator.WritingSystemManager.GetOrSet("ar", out arabic);
+			arabic.RightToLeftScript = true;
+			return arabic.Handle;
+		}
+
+		/// <summary>
+		/// Rewrites the test segment's paragraph in <paramref name="ws"/>, keeping its speaker.
+		/// </summary>
+		private void SetSegmentWs(int ws)
+		{
+			var speaker = m_segment.SpeakerRA;
+			var para = (IStTxtPara)m_segment.Owner;
+			para.Contents = TsStringUtils.MakeString("Ee ff gg hh.", ws);
+			m_segment = para.SegmentsOS[0];
+			m_segment.SpeakerRA = speaker;
+		}
+
 		/// <summary>
 		/// Points the test segment at a recording in a folder that does not exist.
 		/// </summary>
 		private void LinkMissingRecording(string beginTimeOffset, string endTimeOffset)
 		{
-			string missingPath = Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString("N"), MissingFileName);
+			string missingPath = Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString("N"), RecordingFileName);
 			LinkRecording(missingPath, beginTimeOffset, endTimeOffset);
 		}
 
@@ -259,7 +330,7 @@ namespace SIL.FieldWorks.IText
 			Directory.CreateDirectory(folder);
 			try
 			{
-				string recordingPath = Path.Combine(folder, MissingFileName);
+				string recordingPath = Path.Combine(folder, RecordingFileName);
 				File.WriteAllBytes(recordingPath, new byte[0]);
 				LinkRecording(recordingPath, beginTimeOffset, endTimeOffset);
 				test();

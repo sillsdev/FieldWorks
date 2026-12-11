@@ -6,6 +6,7 @@ using System;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.Drawing;
+using System.Globalization;
 using System.Linq;
 using System.Text;
 using SIL.LCModel.Core.Cellar;
@@ -1453,7 +1454,8 @@ namespace SIL.FieldWorks.IText
 		}
 
 		/// <summary>
-		/// Reads a segment's begin or end time offset, a number of milliseconds stored as text.
+		/// Reads a segment's begin or end time offset, a number of milliseconds stored as text
+		/// with a period for any decimal point, whatever the machine's regional settings.
 		/// </summary>
 		/// <param name="msString">The offset as stored on the segment; may be null.</param>
 		/// <param name="offset">The offset as a duration, or zero when it cannot be read.</param>
@@ -1463,7 +1465,10 @@ namespace SIL.FieldWorks.IText
 		{
 			offset = TimeSpan.Zero;
 			double ms;
-			if (!double.TryParse(msString, out ms) || double.IsNaN(ms))
+			// The offset is text from an interchange file, so read it the same way on every
+			// machine.
+			if (!double.TryParse(msString, NumberStyles.Float, CultureInfo.InvariantCulture, out ms)
+				|| double.IsNaN(ms))
 				return false;
 			// TimeSpan.FromMilliseconds rounds by half a millisecond before its range check, so
 			// leave the same margin here; infinity also fails this test.
