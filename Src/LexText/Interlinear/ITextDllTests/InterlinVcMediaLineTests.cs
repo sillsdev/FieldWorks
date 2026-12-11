@@ -207,22 +207,13 @@ namespace SIL.FieldWorks.IText
 		}
 
 		[Test]
+		[SetCulture("de-DE")]
 		public void TryGetTimeOffset_DecimalPointUnderGermanSettings_ReadsMilliseconds()
 		{
-			var german = CultureInfo.GetCultureInfo("de-DE");
-			var originalCulture = CultureInfo.CurrentCulture;
-			try
-			{
-				System.Threading.Thread.CurrentThread.CurrentCulture = german;
-				TimeSpan offset;
-				Assert.That(InterlinVc.TryGetTimeOffset("1000.5", out offset), Is.True);
-				Assert.That(offset, Is.EqualTo(TimeSpan.FromMilliseconds(1000.5)),
-					"a period is the decimal point, not a thousands separator");
-			}
-			finally
-			{
-				System.Threading.Thread.CurrentThread.CurrentCulture = originalCulture;
-			}
+			TimeSpan offset;
+			Assert.That(InterlinVc.TryGetTimeOffset("1000.5", out offset), Is.True);
+			Assert.That(offset, Is.EqualTo(TimeSpan.FromMilliseconds(1000.5)),
+				"a period is the decimal point, not a thousands separator");
 		}
 
 		[TestCase(true, false)]
@@ -246,9 +237,15 @@ namespace SIL.FieldWorks.IText
 			Assert.That(mediaLine, Does.Contain(SpeakerName));
 			Assert.That(mediaLine, Does.Contain(RecordingFileName));
 			Assert.That(pictureCount, Is.EqualTo(0));
-			// The message leads the line, so in reverse order it is added after the speaker.
-			Assert.That(mediaLine.IndexOf(ITextStrings.ksMediaNotFound, StringComparison.Ordinal),
-				Is.GreaterThan(mediaLine.IndexOf(SpeakerName, StringComparison.Ordinal)));
+			// In reverse order the speaker is added first, then the end and begin times, then the
+			// message that leads the line.
+			int speakerIndex = mediaLine.IndexOf(SpeakerName, StringComparison.Ordinal);
+			int endTimeIndex = mediaLine.IndexOf("2.50", StringComparison.Ordinal);
+			int beginTimeIndex = mediaLine.IndexOf("1.00", StringComparison.Ordinal);
+			int messageIndex = mediaLine.IndexOf(ITextStrings.ksMediaNotFound, StringComparison.Ordinal);
+			Assert.That(endTimeIndex, Is.GreaterThan(speakerIndex));
+			Assert.That(beginTimeIndex, Is.GreaterThan(endTimeIndex));
+			Assert.That(messageIndex, Is.GreaterThan(beginTimeIndex));
 		}
 
 		private string DrawMediaLine()
