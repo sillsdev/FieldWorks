@@ -9,7 +9,6 @@ using System.ComponentModel;
 using System.Drawing;
 using System.Drawing.Drawing2D;
 using System.Windows.Forms;
-using System.Xml;
 using SIL.FieldWorks.Common.FwUtils;
 using static SIL.FieldWorks.Common.FwUtils.FwUtils;
 using SIL.Utils;
@@ -108,7 +107,7 @@ namespace XCore
 	/// <summary>
 	/// PaneBar, AKA "information bar"
 	/// </summary>
-	public class PaneBar : UserControl, IPaneBar, IxCoreColleague
+	public class PaneBar : UserControl, IPaneBar
 	{
 		private IImageCollection m_smallImages;
 		private IUIMenuAdapter m_menuBarAdapter;
@@ -116,9 +115,7 @@ namespace XCore
 
 		#region Data members
 
-		private Mediator m_mediator;
 		private PropertyTable m_propertyTable;
-		private Hashtable m_propertiesToWatch =new Hashtable();
 		// The Pub/Sub handler of each watched property, by property name.
 		private readonly Dictionary<string, Action<object>> m_propertyChangeHandlers =
 			new Dictionary<string, Action<object>>();
@@ -208,7 +205,6 @@ namespace XCore
 			BoolPropertyChoice choice = button.Tag as BoolPropertyChoice;
 			if (choice == null)
 				return;
-			m_propertiesToWatch.Add(choice.BoolPropertyName, button);
 			Action<object> handler = newValue => button.UpdateDisplay();
 			m_propertyChangeHandlers.Add(choice.BoolPropertyName, handler);
 			Subscriber.Subscribe(PropertyConstants.PropertyChanged(choice.BoolPropertyName), handler,
@@ -272,82 +268,19 @@ namespace XCore
 		///  <summary>
 		///
 		///  </summary>
-		///  <param name="mediator"></param>
-		/// <param name="propertyTable"></param>
-		/// <param name="config"></param>
-		///  <returns></returns>
-		public void Init(Mediator mediator, PropertyTable propertyTable, XmlNode config)
-		{
-			throw new NotSupportedException();
-		}
-
-		///  <summary>
-		///
-		///  </summary>
 		///  <param name="smallImages"></param>
 		/// <param name="menuBarAdapter"></param>
-		/// <param name="mediator"></param>
 		/// <param name="propertyTable">Names the main window whose property changes this bar
 		/// hears.</param>
 		/// <returns></returns>
-		public void Init(IImageCollection smallImages, IUIMenuAdapter menuBarAdapter, Mediator mediator,
-			PropertyTable propertyTable)
+		public void Init(IImageCollection smallImages, IUIMenuAdapter menuBarAdapter, PropertyTable propertyTable)
 		{
-			m_mediator = mediator;
 			m_propertyTable = propertyTable;
-			mediator.AddColleague(this);
 			m_smallImages = smallImages;
 			m_menuBarAdapter = menuBarAdapter;
 		}
 
 		#endregion IPaneBar implementation
-
-		/// <summary>
-		/// return an array of all of the objects which should
-		/// 1) be queried when looking for someone to deliver a message to
-		/// 2) be potential recipients of a broadcast
-		/// </summary>
-		/// <returns></returns>
-		public IxCoreColleague[] GetMessageTargets()
-		{
-			return new IxCoreColleague[]{this};
-		}
-		/// <summary>
-		/// Should not be called if disposed.
-		/// </summary>
-		public bool ShouldNotCall
-		{
-			get { return IsDisposed; }
-		}
-
-		/// <summary>
-		/// Mediator message handling Priority
-		/// </summary>
-		public int Priority
-		{
-			get
-			{
-				return (int)ColleaguePriority.Medium;
-			}
-		}
-
-		/// <summary>
-		/// XCore will call us whenever a property has changed.
-		/// </summary>
-		/// <param name="name"></param>
-		public void OnPropertyChanged(string name)
-		{
-			//decide if something we are showing is affected by this property
-			//foreach(PanelButton panel in m_propertiesToWatch)
-			foreach(DictionaryEntry e in m_propertiesToWatch)
-			{
-				PanelButton panel = e.Value as PanelButton;
-				if (panel.IsRelatedProperty(name))
-				{
-					panel.UpdateDisplay();
-				}
-			}
-		}
 
 		#region Construction and Initialization
 
@@ -371,7 +304,6 @@ namespace XCore
 			foreach (var control in panelMainControls)
 				control.Dispose();
 			m_panelMain.Controls.Clear();
-			m_propertiesToWatch.Clear();
 		}
 
 		/// <summary>
@@ -383,8 +315,6 @@ namespace XCore
 			if( disposing )
 			{
 				StopWatchingProperties();
-				if(m_mediator !=null)
-					m_mediator.RemoveColleague(this);
 				if(components != null)
 				{
 					components.Dispose();

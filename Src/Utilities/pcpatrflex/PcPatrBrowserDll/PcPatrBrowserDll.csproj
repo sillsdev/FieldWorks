@@ -34,6 +34,7 @@
     <EmbeddedResource Include="Resources/PcPatrBrowser.ico" />
     <EmbeddedResource Include="Resources/yes.png" />
     <EmbeddedResource Include="Resources/TreeTranOutput.png" />
+    <EmbeddedResource Include="Resources/LT.png" />
   </ItemGroup>
   <ItemGroup>
     <PackageReference Include="Newtonsoft.Json" />

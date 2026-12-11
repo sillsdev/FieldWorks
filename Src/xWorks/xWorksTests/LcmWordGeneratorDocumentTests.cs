@@ -9,9 +9,13 @@ using System.IO;
 using System.IO.Compression;
 using System.Linq;
 using System.Xml;
+using DocumentFormat.OpenXml;
+using DocumentFormat.OpenXml.Packaging;
+using DocumentFormat.OpenXml.Validation;
 using NUnit.Framework;
 using SIL.FieldWorks.Common.Widgets;
 using SIL.LCModel;
+using SIL.LCModel.Core.Cellar;
 using SIL.LCModel.Core.KernelInterfaces;
 using SIL.LCModel.Core.Text;
 using SIL.LCModel.DomainServices;
@@ -87,7 +91,7 @@ namespace SIL.FieldWorks.XWorks
 				var header = Headers[target.Substring(target.LastIndexOf('/') + 1)];
 				Assert.That(Value(header, "/w:hdr/w:p/w:pPr/w:pStyle/@w:val"), Is.EqualTo("Header"));
 				Assert.That(Count(header, "/w:hdr/w:p/w:r/w:tab"), Is.EqualTo(1));
-				return Values(header, "/w:hdr/w:p/w:r/w:fldSimple/@w:instr");
+				return Values(header, "/w:hdr/w:p/w:fldSimple/@w:instr");
 			}
 		}
 
@@ -102,7 +106,22 @@ namespace SIL.FieldWorks.XWorks
 				LcmWordGenerator.SavePublishedDocx(entries.Select(entry => entry.Hvo).ToArray(), m_Clerk, decorator,
 					int.MaxValue, configuration, m_propertyTable, filePath);
 
+				AssertIsValidDocx(filePath);
 				return ReadDocx(filePath);
+			}
+		}
+
+		/// <summary>
+		/// Asserts that the saved file has no Open XML validation errors against the
+		/// Office 2007 schema.
+		/// </summary>
+		private static void AssertIsValidDocx(string filePath)
+		{
+			using (var document = WordprocessingDocument.Open(filePath, false))
+			{
+				var errors = new OpenXmlValidator(FileFormatVersions.Office2007).Validate(document)
+					.Select(error => $"{error.Part?.Uri}{error.Path?.XPath}: {error.Description}").ToArray();
+				Assert.That(errors, Is.Empty, "Open XML validation errors in the saved document");
 			}
 		}
 
@@ -243,10 +262,12 @@ namespace SIL.FieldWorks.XWorks
 
 		/// <summary>
 		/// A dictionary configuration with a headword, numbered senses in paragraphs, bulleted
-		/// subsenses in paragraphs, and optionally pictures.
+		/// subsenses in paragraphs, and optionally pictures and a node between the headword and
+		/// the senses.
 		/// </summary>
 		private static DictionaryConfigurationModel CreateDocumentConfiguration(string headwordWs, string glossWs,
-			string entryStyle, string entryLabel, bool withPictures = false)
+			string entryStyle, string entryLabel, bool withPictures = false,
+			ConfigurableDictionaryNode afterHeadword = null)
 		{
 			var headwordNode = new ConfigurableDictionaryNode
 			{
@@ -284,7 +305,10 @@ namespace SIL.FieldWorks.XWorks
 				Style = DocSenseStyleName,
 				Label = DocSenseDisplayName
 			};
-			var children = new List<ConfigurableDictionaryNode> { headwordNode, sensesNode };
+			var children = new List<ConfigurableDictionaryNode> { headwordNode };
+			if (afterHeadword != null)
+				children.Add(afterHeadword);
+			children.Add(sensesNode);
 			if (withPictures)
 			{
 				var thumbNailNode = new ConfigurableDictionaryNode
@@ -383,7 +407,7 @@ namespace SIL.FieldWorks.XWorks
 		{
 			var properties = ParagraphPropertiesOf(styleId);
 			Assert.That(docx.Value(docx.Styles, properties + "/w:jc/@w:val"), Is.EqualTo("both"));
-			Assert.That(docx.Value(docx.Styles, properties + "/w:ind/@w:firstLine"), Is.EqualTo("-240"));
+			Assert.That(docx.Value(docx.Styles, properties + "/w:ind/@w:hanging"), Is.EqualTo("240"));
 			Assert.That(docx.Value(docx.Styles, properties + "/w:ind/@w:left"), Is.EqualTo("720"));
 			Assert.That(docx.Value(docx.Styles, properties + "/w:ind/@w:right"), Is.EqualTo("120"));
 			Assert.That(docx.Value(docx.Styles, properties + "/w:spacing/@w:line"), Is.EqualTo("440"));
@@ -444,10 +468,12 @@ namespace SIL.FieldWorks.XWorks
 			Assert.That(docx.Value(docx.Styles, properties + "/w:szCs/@w:val"), Is.EqualTo("18"));
 			Assert.That(docx.Value(docx.Styles, properties + "/w:i/@w:val"), Is.EqualTo("true"));
 			Assert.That(docx.Value(docx.Styles, properties + "/w:iCs/@w:val"), Is.EqualTo("true"));
+			Assert.That(docx.Value(docx.Styles, properties + "/w:shd/@w:val"), Is.EqualTo("clear"));
+			Assert.That(docx.Value(docx.Styles, properties + "/w:shd/@w:color"), Is.EqualTo("auto"));
 			Assert.That(docx.Value(docx.Styles, properties + "/w:shd/@w:fill"), Is.EqualTo("FFFF00"));
 			Assert.That(docx.Value(docx.Styles, properties + "/w:vertAlign/@w:val"), Is.EqualTo("superscript"));
 			Assert.That(docx.Value(docx.Styles, properties + "/w:u/@w:val"), Is.EqualTo("single"));
-			AssertPropertyCount(docx, properties, 7, 0);
+			AssertPropertyCount(docx, properties, 9, 0);
 		}
 
 		/// <summary>
@@ -628,12 +654,60 @@ namespace SIL.FieldWorks.XWorks
 			Assert.That(docx.Values(docx.Settings, "/w:settings/w:compat/w:compatSetting/@w:name"),
 				Is.EqualTo(new[] { "compatibilityMode", "overrideTableStyleFontSizeAndJustification" }));
 			Assert.That(docx.Value(docx.Settings, "//w:compatSetting[@w:name='compatibilityMode']/@w:val"), Is.EqualTo("16"));
-			Assert.That(docx.Count(docx.Settings, "//w:evenAndOddHeaders"), Is.EqualTo(1));
+			Assert.That(docx.Count(docx.Settings, "/w:settings/w:evenAndOddHeaders"), Is.EqualTo(1));
 			Assert.That(docx.PartNames, Is.EquivalentTo(new[]
 			{
 				"[Content_Types].xml", "_rels/.rels", "media/image.jpg", "word/_rels/document.xml.rels", "word/document.xml",
 				"word/header1.xml", "word/header2.xml", "word/numbering.xml", "word/settings.xml", "word/styles.xml"
 			}));
+		}
+
+		[Test]
+		public void SavePublishedDocx_TableInCustomField_HasGridAndContinuationParagraph()
+		{
+			EnsureDocumentTestStyles();
+			var wsEn = Cache.WritingSystemFactory.GetWsFromStr("en");
+			const string tableFieldName = "Doc Table";
+			SavedDocx docx;
+			using (var tableField = new CustomFieldForTest(Cache, tableFieldName,
+				Cache.MetaDataCacheAccessor.GetClassId("LexEntry"), wsEn, CellarPropertyType.String, Guid.Empty))
+			{
+				var abri = CreateEntryForDocument("abri", "fr", "shelter", "en");
+				// A title, a heading row and a data row, two columns wide.
+				Cache.MainCacheAccessor.SetString(abri.Hvo, tableField.Flid,
+					TsStringUtils.MakeString(@"\d Forms \tr \th1 one \th2 many \tr \tc1 abri \tc2 abris", wsEn));
+				var tableNode = new ConfigurableDictionaryNode
+				{
+					FieldDescription = tableFieldName,
+					IsCustomField = true,
+					DictionaryNodeOptions = ConfiguredXHTMLGeneratorTests.GetWsOptionsForLanguages(new[] { "en" }),
+					Label = "Table",
+					After = "."
+				};
+				var configuration = CreateDocumentConfiguration("fr", "en", DocEntryStyleName, DocEntryDisplayName,
+					afterHeadword: tableNode);
+				docx = SaveAndReadDocx(new ICmObject[] { abri }, configuration);
+			}
+
+			// The grid follows the table properties. It has an entry for each column and
+			// gives no widths.
+			const string table = "/w:document/w:body/w:tbl";
+			Assert.That(docx.Count(docx.Document, table), Is.EqualTo(1));
+			Assert.That(docx.Count(docx.Document, table + "/*[1][self::w:tblPr]"), Is.EqualTo(1));
+			Assert.That(docx.Count(docx.Document, table + "/*[2][self::w:tblGrid]"), Is.EqualTo(1));
+			Assert.That(docx.Count(docx.Document, table + "/w:tblGrid/w:gridCol"), Is.EqualTo(2));
+			Assert.That(docx.Count(docx.Document, table + "/w:tblGrid/w:gridCol/@*"), Is.EqualTo(0));
+			Assert.That(docx.Count(docx.Document, table + "/w:tr"), Is.EqualTo(3));
+			Assert.That(docx.Values(docx.Document, table + "/w:tr/w:tc/w:p/w:r[w:rPr/w:b]/w:t"),
+				Is.EqualTo(new[] { "one", "many" }));
+
+			// The paragraph after the table has the entry style without its hanging indent.
+			const string continueStyle = DocEntryDisplayName + "-Continue";
+			Assert.That(BodyParagraphStyles(docx), Does.Contain(continueStyle));
+			var properties = ParagraphPropertiesOf(continueStyle);
+			Assert.That(docx.Value(docx.Styles, properties + "/w:ind/@w:left"), Is.EqualTo("720"));
+			Assert.That(docx.Value(docx.Styles, properties + "/w:ind/@w:right"), Is.EqualTo("120"));
+			Assert.That(docx.Count(docx.Styles, properties + "/w:ind/@*"), Is.EqualTo(2));
 		}
 
 		[Test]

@@ -37,7 +37,7 @@ namespace XCore
 			m_propertyTable = new PropertyTable(m_mediator) { LocalSettingsId = "TestLocal" };
 			m_propertyTable.SetProperty("window", m_window, false);
 			m_paneBar = new PaneBar();
-			m_paneBar.Init(null, null, m_mediator, m_propertyTable);
+			m_paneBar.Init(null, null, m_propertyTable);
 			m_paneBar.AddGroup(MakeGroup());
 		}
 
