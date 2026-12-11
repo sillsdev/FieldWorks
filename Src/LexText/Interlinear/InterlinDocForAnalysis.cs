@@ -2234,6 +2234,15 @@ namespace SIL.FieldWorks.IText
 			var segment = Cache.ServiceLocator.GetObject(hvoSegment) as ISegment;
 			Debug.Assert(segment != null);
 
+			// Read both ends of the clip before opening any audio resources; a clip without them
+			// is not played.
+			TimeSpan clipStart, clipEnd;
+			if (!InterlinVc.TryGetTimeOffset(segment.BeginTimeOffset, out clipStart)
+				|| !InterlinVc.TryGetTimeOffset(segment.EndTimeOffset, out clipEnd))
+			{
+				return;
+			}
+
 			var mediaUri = segment.MediaURIRA?.MediaURI;
 			Uri uri = new Uri(mediaUri);
 			if (uri.IsFile && File.Exists(uri.LocalPath))
@@ -2243,10 +2252,8 @@ namespace SIL.FieldWorks.IText
 				m_audioFile = new AudioFileReader(uri.LocalPath);
 				m_trimWaveStream = new TrimWaveStream(m_audioFile);
 
-				double beginMs = double.Parse(segment.BeginTimeOffset);
-				double endMs = double.Parse(segment.EndTimeOffset);
-				m_trimWaveStream.StartPosition = TimeSpan.FromMilliseconds(beginMs);
-				m_trimWaveStream.EndPosition = TimeSpan.FromMilliseconds(endMs);
+				m_trimWaveStream.StartPosition = clipStart;
+				m_trimWaveStream.EndPosition = clipEnd;
 				m_outputDevice.Init(m_trimWaveStream);
 
 				m_outputDevice.Play();

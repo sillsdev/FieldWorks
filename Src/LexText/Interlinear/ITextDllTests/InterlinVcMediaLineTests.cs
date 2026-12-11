@@ -3,6 +3,7 @@
 // (http://www.gnu.org/licenses/lgpl-2.1.html)
 
 using System;
+using System.Globalization;
 using System.IO;
 using NUnit.Framework;
 using SIL.FieldWorks.Common.RootSites;
@@ -74,14 +75,8 @@ namespace SIL.FieldWorks.IText
 		[Test]
 		public void AddMedia_RecordingExists_ShowsPlaybackButtonAndNoNotFoundMessage()
 		{
-			string folder = Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString("N"));
-			Directory.CreateDirectory(folder);
-			try
+			WithExistingRecording("1000", "2500", () =>
 			{
-				string recordingPath = Path.Combine(folder, MissingFileName);
-				File.WriteAllBytes(recordingPath, new byte[0]);
-				LinkRecording(recordingPath, "1000", "2500");
-
 				int pictureCount;
 				string mediaLine = DrawMediaLine(out pictureCount);
 
@@ -89,11 +84,25 @@ namespace SIL.FieldWorks.IText
 				Assert.That(mediaLine, Does.Not.Contain(ITextStrings.ksMediaNotFound));
 				Assert.That(mediaLine, Does.Contain(SpeakerName));
 				Assert.That(mediaLine, Does.Contain("1.00"));
-			}
-			finally
+			});
+		}
+
+		[TestCase("1000", null)]
+		[TestCase(null, "2500")]
+		[TestCase("1000", "end of phrase")]
+		public void AddMedia_RecordingExistsWithTimeThatCannotBeRead_OmitsPlaybackButton(
+			string beginTimeOffset, string endTimeOffset)
+		{
+			WithExistingRecording(beginTimeOffset, endTimeOffset, () =>
 			{
-				Directory.Delete(folder, true);
-			}
+				int pictureCount;
+				string mediaLine = DrawMediaLine(out pictureCount);
+
+				Assert.That(pictureCount, Is.EqualTo(0), "a clip without both ends cannot be played");
+				Assert.That(mediaLine, Does.Not.Contain(ITextStrings.ksMediaNotFound));
+				Assert.That(mediaLine, Does.Contain(SpeakerName));
+				Assert.That(mediaLine, Does.Contain(MissingFileName));
+			});
 		}
 
 		[Test]
@@ -151,6 +160,51 @@ namespace SIL.FieldWorks.IText
 			Assert.That(mediaLine, Does.Contain(SpeakerName));
 		}
 
+		[Test]
+		public void AddMedia_RecordingNotFoundWithTimesNoDurationCanHold_ShowsTimesAsGiven()
+		{
+			string notANumber = CultureInfo.CurrentCulture.NumberFormat.NaNSymbol;
+			LinkMissingRecording(notANumber, "1E+300");
+
+			string mediaLine = null;
+			Assert.That(() => mediaLine = DrawMediaLine(), Throws.Nothing);
+
+			Assert.That(mediaLine, Does.Contain(notANumber));
+			Assert.That(mediaLine, Does.Contain("1E+300"));
+			Assert.That(mediaLine, Does.Contain(SpeakerName));
+		}
+
+		[TestCase("2500", true)]
+		[TestCase("922337203685476", true)]
+		[TestCase("922337203685477", false)]
+		[TestCase("1E+300", false)]
+		[TestCase("Timeslot 1", false)]
+		[TestCase("", false)]
+		[TestCase(null, false)]
+		public void TryGetTimeOffset_ReadsOnlyTimesADurationCanHold(string msString, bool expected)
+		{
+			TimeSpan offset;
+			Assert.That(InterlinVc.TryGetTimeOffset(msString, out offset), Is.EqualTo(expected));
+		}
+
+		[Test]
+		public void TryGetTimeOffset_NotANumberOrInfinity_ReturnsFalse()
+		{
+			var numberFormat = CultureInfo.CurrentCulture.NumberFormat;
+			TimeSpan offset;
+			Assert.That(InterlinVc.TryGetTimeOffset(numberFormat.NaNSymbol, out offset), Is.False);
+			Assert.That(InterlinVc.TryGetTimeOffset(numberFormat.PositiveInfinitySymbol, out offset), Is.False);
+			Assert.That(InterlinVc.TryGetTimeOffset(numberFormat.NegativeInfinitySymbol, out offset), Is.False);
+		}
+
+		[Test]
+		public void TryGetTimeOffset_Milliseconds_ReturnsTheDuration()
+		{
+			TimeSpan offset;
+			Assert.That(InterlinVc.TryGetTimeOffset("2500", out offset), Is.True);
+			Assert.That(offset, Is.EqualTo(TimeSpan.FromMilliseconds(2500)));
+		}
+
 		private string DrawMediaLine()
 		{
 			int pictureCount;
@@ -193,6 +247,27 @@ namespace SIL.FieldWorks.IText
 		{
 			string missingPath = Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString("N"), MissingFileName);
 			LinkRecording(missingPath, beginTimeOffset, endTimeOffset);
+		}
+
+		/// <summary>
+		/// Points the test segment at an empty recording file that exists for the length of
+		/// <paramref name="test"/>.
+		/// </summary>
+		private void WithExistingRecording(string beginTimeOffset, string endTimeOffset, Action test)
+		{
+			string folder = Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString("N"));
+			Directory.CreateDirectory(folder);
+			try
+			{
+				string recordingPath = Path.Combine(folder, MissingFileName);
+				File.WriteAllBytes(recordingPath, new byte[0]);
+				LinkRecording(recordingPath, beginTimeOffset, endTimeOffset);
+				test();
+			}
+			finally
+			{
+				Directory.Delete(folder, true);
+			}
 		}
 
 		private void LinkRecording(string recordingPath, string beginTimeOffset, string endTimeOffset)

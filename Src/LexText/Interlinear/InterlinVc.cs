@@ -1056,16 +1056,19 @@ namespace SIL.FieldWorks.IText
 		}
 
 		/// <summary>
-		/// Adds the media playback button when the recording exists, or else the message saying
-		/// the recording was not found or not specified.
+		/// Adds the message saying the recording was not found or not specified, if there is one,
+		/// or else the media playback button if the clip can be played.
 		/// </summary>
-		private void AddPlaybackButtonOrMissingRecordingMessage(IVwEnv vwenv, int wsLine, ITsString tssMissingRecordingMessage)
+		private void AddPlaybackButtonOrMissingRecordingMessage(IVwEnv vwenv, int wsLine,
+			ITsString tssMissingRecordingMessage, bool canPlayClip)
 		{
 			if (tssMissingRecordingMessage != null)
 			{
 				AddITsStringProperty(vwenv, m_cache.DefaultUserWs, tssMissingRecordingMessage);
 				return;
 			}
+			if (!canPlayClip)
+				return;
 			AddTssDirForWs(vwenv, wsLine);
 			vwenv.AddPicture(m_PlayArrowPic.Picture, SegmentTags.kflidMediaURI, 0, 0);
 			AddTssDirForWs(vwenv, wsLine);
@@ -1075,7 +1078,8 @@ namespace SIL.FieldWorks.IText
 		/// Create a Media line for the segment that includes a media playback button,
 		/// the time offsets for the media clip, the speaker, and the recording's file name.
 		/// If the recording is specified but not found, a message saying so replaces the
-		/// playback button. If no recording file is specified, a "No Media" message replaces
+		/// playback button; if it exists but the begin or end time cannot be read, the button is
+		/// omitted. If no recording file is specified, a "No Media" message replaces
 		/// the playback button and the file name is omitted; when the segment also has no
 		/// speaker or times, the message is all that follows the line's label.
 		/// </summary>
@@ -1141,18 +1145,24 @@ namespace SIL.FieldWorks.IText
 				return;
 			}
 
+			// The playback button needs both ends of the clip, so a recording whose begin or end
+			// time cannot be read gets no button.
+			bool canPlayClip = fileExists
+				&& TryGetTimeOffset(segment.BeginTimeOffset, out _)
+				&& TryGetTimeOffset(segment.EndTimeOffset, out _);
+
 			// The width of the playback button, or of the message that replaces it, for use
 			// indenting subsequent lines.
 			ITsString tssMissingRecordingMessage = null;
-			int playbackPieceWidth;
-			if (fileExists)
+			int playbackPieceWidth = 0;
+			if (canPlayClip)
 			{
 				// Get picture width in himetric units & convert to millipoints
 				// Note: 1 himetric = 0.01 mm and 1 mm = 72000/25.4 millipoints
 				// => 1 himetric = 720/25.4 millipoints = 7200/254 millipoints
 				playbackPieceWidth = m_PlayArrowPic.Picture.Width * 7200 / 254;
 			}
-			else
+			else if (!fileExists)
 			{
 				tssMissingRecordingMessage = MakeMediaMessage(
 					hasRecordingFile ? ITextStrings.ksMediaNotFound : ITextStrings.ksNoMedia);
@@ -1295,7 +1305,7 @@ namespace SIL.FieldWorks.IText
 					{
 						// Piece 1: Line content WS - Add media playback button, or the
 						// missing-recording message.
-						AddPlaybackButtonOrMissingRecordingMessage(vwenv, wssOptions[i], tssMissingRecordingMessage);
+						AddPlaybackButtonOrMissingRecordingMessage(vwenv, wssOptions[i], tssMissingRecordingMessage, canPlayClip);
 
 						// Add the media line label, using default user WS.
 						if (!lineAndUserSameDir)
@@ -1361,7 +1371,7 @@ namespace SIL.FieldWorks.IText
 
 						// Playback button piece: Line content WS - Add media playback button, or
 						// the missing-recording message.
-						AddPlaybackButtonOrMissingRecordingMessage(vwenv, wssOptions[i], tssMissingRecordingMessage);
+						AddPlaybackButtonOrMissingRecordingMessage(vwenv, wssOptions[i], tssMissingRecordingMessage, canPlayClip);
 					}
 
 					// Add begin time section and optional writing system label.
@@ -1443,6 +1453,27 @@ namespace SIL.FieldWorks.IText
 		}
 
 		/// <summary>
+		/// Reads a segment's begin or end time offset, a number of milliseconds stored as text.
+		/// </summary>
+		/// <param name="msString">The offset as stored on the segment; may be null.</param>
+		/// <param name="offset">The offset as a duration, or zero when it cannot be read.</param>
+		/// <returns>False when the text is missing, is not a number, or is not a finite number
+		/// of milliseconds that a <see cref="TimeSpan"/> can hold.</returns>
+		internal static bool TryGetTimeOffset(string msString, out TimeSpan offset)
+		{
+			offset = TimeSpan.Zero;
+			double ms;
+			if (!double.TryParse(msString, out ms) || double.IsNaN(ms))
+				return false;
+			// TimeSpan.FromMilliseconds rounds by half a millisecond before its range check, so
+			// leave the same margin here; infinity also fails this test.
+			if (Math.Abs(ms) + 0.5 > long.MaxValue / TimeSpan.TicksPerMillisecond)
+				return false;
+			offset = TimeSpan.FromMilliseconds(ms);
+			return true;
+		}
+
+		/// <summary>
 		/// Converts a string representing milliseconds to a formatted time string and returns it as an <see cref="ITsString"/>
 		/// in the specified writing system. The returned string is intended for display in the user interface.
 		/// </summary>
@@ -1452,10 +1483,9 @@ namespace SIL.FieldWorks.IText
 		/// returned as given, and a missing value as an empty string.</returns>
 		private ITsString GetDisplayTime(string msString, int writingSystem)
 		{
-			double ms;
-			if (!double.TryParse(msString, out ms))
+			TimeSpan timeSpan;
+			if (!TryGetTimeOffset(msString, out timeSpan))
 				return MakeUiElementString(msString ?? string.Empty, writingSystem, null);
-			var timeSpan = TimeSpan.FromMilliseconds(ms);
 			string displayTime;
 			if (timeSpan.Hours != 0)
 			{
