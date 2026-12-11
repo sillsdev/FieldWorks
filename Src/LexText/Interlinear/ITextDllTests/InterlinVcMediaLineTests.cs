@@ -1,0 +1,207 @@
+// Copyright (c) 2026 SIL International
+// This software is licensed under the LGPL, version 2.1 or later
+// (http://www.gnu.org/licenses/lgpl-2.1.html)
+
+using System;
+using System.IO;
+using NUnit.Framework;
+using SIL.FieldWorks.Common.RootSites;
+using SIL.FieldWorks.Common.ViewsInterfaces;
+using SIL.LCModel;
+using SIL.LCModel.Core.KernelInterfaces;
+using SIL.LCModel.Core.Text;
+
+namespace SIL.FieldWorks.IText
+{
+	/// <summary>
+	/// The text of the interlinear Media line, read through a string collector, for segments
+	/// whose recording is present, missing, or never specified.
+	/// </summary>
+	[TestFixture]
+	public class InterlinVcMediaLineTests : MemoryOnlyBackendProviderRestoredForEachTestTestBase
+	{
+		private const string SpeakerName = "Speaker Two";
+		private const string MissingFileName = "MediaSplitTest.wav";
+
+		private LCModel.IText m_text;
+		private ISegment m_segment;
+
+		public override void TestSetup()
+		{
+			base.TestSetup();
+
+			Cache.LanguageProject.PeopleOA = Cache.ServiceLocator.GetInstance<ICmPossibilityListFactory>().Create();
+			var speaker = Cache.ServiceLocator.GetInstance<ICmPersonFactory>().Create();
+			Cache.LanguageProject.PeopleOA.PossibilitiesOS.Add(speaker);
+			speaker.Name.set_String(Cache.DefaultAnalWs, SpeakerName);
+
+			m_text = Cache.ServiceLocator.GetInstance<ITextFactory>().Create();
+			m_text.ContentsOA = Cache.ServiceLocator.GetInstance<IStTextFactory>().Create();
+			m_text.MediaFilesOA = Cache.ServiceLocator.GetInstance<ICmMediaContainerFactory>().Create();
+			var para = Cache.ServiceLocator.GetInstance<IStTxtParaFactory>().Create();
+			m_text.ContentsOA.ParagraphsOS.Add(para);
+			para.Contents = TsStringUtils.MakeString("Ee ff gg hh.", Cache.DefaultVernWs);
+
+			m_segment = para.SegmentsOS[0];
+			m_segment.SpeakerRA = speaker;
+		}
+
+		[Test]
+		public void AddMedia_RecordingNotFound_ShowsSpeakerAndTimes()
+		{
+			LinkMissingRecording("1000", "2500");
+
+			string mediaLine = DrawMediaLine();
+
+			Assert.That(mediaLine, Does.Contain(ITextStrings.ksMediaNotFound));
+			Assert.That(mediaLine, Does.Contain(MissingFileName));
+			Assert.That(mediaLine, Does.Contain(SpeakerName), "the speaker shows although the recording is missing");
+			Assert.That(mediaLine, Does.Contain("1.00"), "the begin time shows although the recording is missing");
+			Assert.That(mediaLine, Does.Contain("2.50"), "the end time shows although the recording is missing");
+		}
+
+		[Test]
+		public void AddMedia_RecordingNotFound_OmitsPlaybackButton()
+		{
+			LinkMissingRecording("1000", "2500");
+
+			int pictureCount;
+			DrawMediaLine(out pictureCount);
+
+			Assert.That(pictureCount, Is.EqualTo(0), "a missing recording has nothing to play");
+		}
+
+		[Test]
+		public void AddMedia_RecordingExists_ShowsPlaybackButtonAndNoNotFoundMessage()
+		{
+			string folder = Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString("N"));
+			Directory.CreateDirectory(folder);
+			try
+			{
+				string recordingPath = Path.Combine(folder, MissingFileName);
+				File.WriteAllBytes(recordingPath, new byte[0]);
+				LinkRecording(recordingPath, "1000", "2500");
+
+				int pictureCount;
+				string mediaLine = DrawMediaLine(out pictureCount);
+
+				Assert.That(pictureCount, Is.EqualTo(1), "an existing recording has a playback button");
+				Assert.That(mediaLine, Does.Not.Contain(ITextStrings.ksMediaNotFound));
+				Assert.That(mediaLine, Does.Contain(SpeakerName));
+				Assert.That(mediaLine, Does.Contain("1.00"));
+			}
+			finally
+			{
+				Directory.Delete(folder, true);
+			}
+		}
+
+		[Test]
+		public void AddMedia_NoRecordingSpecified_ShowsOnlyNoMediaMessage()
+		{
+			string mediaLine = DrawMediaLine();
+
+			Assert.That(mediaLine, Does.Contain(ITextStrings.ksNoMedia));
+			Assert.That(mediaLine, Does.Not.Contain(SpeakerName), "with no recording, the line holds only the No Media message");
+		}
+
+		[Test]
+		public void AddMedia_RecordingNotFoundWithTimesThatAreNotNumbers_ShowsTimesAsGiven()
+		{
+			LinkMissingRecording("Timeslot 1", null);
+
+			string mediaLine = null;
+			Assert.That(() => mediaLine = DrawMediaLine(), Throws.Nothing);
+
+			Assert.That(mediaLine, Does.Contain("Timeslot 1"));
+			Assert.That(mediaLine, Does.Contain(SpeakerName));
+		}
+
+		private string DrawMediaLine()
+		{
+			int pictureCount;
+			return DrawMediaLine(out pictureCount);
+		}
+
+		/// <summary>
+		/// Builds the Media line for the test segment, with the Media line shown in the default
+		/// analysis writing system, and returns its text and how many pictures it holds.
+		/// </summary>
+		private string DrawMediaLine(out int pictureCount)
+		{
+			var choices = new InterlinLineChoices(Cache.LanguageProject, Cache.DefaultVernWs, Cache.DefaultAnalWs);
+			choices.Add(InterlinLineChoices.kflidMedia, Cache.DefaultAnalWs);
+			int mediaLineIndex = -1;
+			for (int i = 0; i < choices.EnabledCount; i++)
+			{
+				if (choices.EnabledLineSpecs[i].Flid == InterlinLineChoices.kflidMedia)
+				{
+					mediaLineIndex = i;
+					break;
+				}
+			}
+			Assert.That(mediaLineIndex, Is.GreaterThanOrEqualTo(0), "the Media line is enabled");
+
+			using (var vc = new MediaLineVc(Cache))
+			{
+				vc.LineChoices = choices;
+				var collector = new PictureCountingCollectorEnv(Cache.MainCacheAccessor, m_segment.Hvo);
+				vc.DrawMediaLine(collector, m_segment.Hvo, mediaLineIndex);
+				pictureCount = collector.PictureCount;
+				return collector.Result.Text ?? string.Empty;
+			}
+		}
+
+		/// <summary>
+		/// Points the test segment at a recording in a folder that does not exist.
+		/// </summary>
+		private void LinkMissingRecording(string beginTimeOffset, string endTimeOffset)
+		{
+			string missingPath = Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString("N"), MissingFileName);
+			LinkRecording(missingPath, beginTimeOffset, endTimeOffset);
+		}
+
+		private void LinkRecording(string recordingPath, string beginTimeOffset, string endTimeOffset)
+		{
+			var recording = Cache.ServiceLocator.GetInstance<ICmMediaURIFactory>().Create();
+			m_text.MediaFilesOA.MediaURIsOC.Add(recording);
+			recording.MediaURI = new Uri(recordingPath).AbsoluteUri;
+			m_segment.MediaURIRA = recording;
+			m_segment.BeginTimeOffset = beginTimeOffset;
+			m_segment.EndTimeOffset = endTimeOffset;
+		}
+
+		/// <summary>
+		/// Collects the text of a view and counts the pictures added to it.
+		/// </summary>
+		private sealed class PictureCountingCollectorEnv : TsStringCollectorEnv
+		{
+			public PictureCountingCollectorEnv(ISilDataAccess sda, int hvoRoot) : base(null, sda, hvoRoot)
+			{
+			}
+
+			public int PictureCount { get; private set; }
+
+			public override void AddPicture(IPicture pict, int tag, int dxmpWidth, int dympHeight)
+			{
+				PictureCount++;
+				base.AddPicture(pict, tag, dxmpWidth, dympHeight);
+			}
+		}
+
+		/// <summary>
+		/// Exposes the Media line of <see cref="InterlinVc"/> to the tests.
+		/// </summary>
+		private sealed class MediaLineVc : InterlinVc
+		{
+			public MediaLineVc(LcmCache cache) : base(cache)
+			{
+			}
+
+			public void DrawMediaLine(IVwEnv vwenv, int hvoSeg, int lineChoiceIndex)
+			{
+				AddMedia(vwenv, hvoSeg, lineChoiceIndex);
+			}
+		}
+	}
+}

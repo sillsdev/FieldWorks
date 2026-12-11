@@ -1015,55 +1015,33 @@ namespace SIL.FieldWorks.IText
 			return speakerName;
 		}
 
-		private void AddNoMediaMessage(IVwEnv vwenv, ITsString tssMediaLabel, ITsString tssFileLabel, int wsForSeg, string mediaFileName)
+		/// <summary>
+		/// Makes a message for the Media line in the default user writing system, styled like a
+		/// label but italic instead of bold.
+		/// </summary>
+		private ITsString MakeMediaMessage(string messageText)
+		{
+			return MakeUiElementString(
+				messageText, m_cache.DefaultUserWs,
+				propsBldr =>
+				{
+					propsBldr.SetIntPropValues(
+						(int)FwTextPropType.ktptItalic,
+						(int)FwTextPropVar.ktpvEnum,
+						(int)FwTextToggleVal.kttvForceOn);
+				});
+		}
+
+		private void AddNoMediaMessage(IVwEnv vwenv, ITsString tssMediaLabel, int wsForSeg)
 		{
 			var defUserWs = m_cache.DefaultUserWs;
-			bool isFilePathSpecified = !string.IsNullOrEmpty(mediaFileName);
-			ITsString tssFileName = null;
-			ITsString tssNoMediaMessage;
-
-			if (isFilePathSpecified)
-			{
-				tssFileName = MakeUiElementString(mediaFileName, defUserWs, null);
-				// We have a media filepath, but file was not found. Build media not found message.
-				// Use normal label settings, except make it italic instead of bold.
-				tssNoMediaMessage = MakeUiElementString(
-					ITextStrings.ksMediaNotFound, defUserWs,
-					propsBldr =>
-					{
-						propsBldr.SetIntPropValues(
-							(int)FwTextPropType.ktptItalic,
-							(int)FwTextPropVar.ktpvEnum,
-							(int)FwTextToggleVal.kttvForceOn);
-					});
-			}
-			else
-			{
-				// No media filepath was given. Build no media message.
-				// Use normal label settings, except not bold.
-				tssNoMediaMessage = MakeUiElementString(
-					ITextStrings.ksNoMedia, defUserWs,
-					propsBldr =>
-					{
-						propsBldr.SetIntPropValues(
-							(int)FwTextPropType.ktptItalic,
-							(int)FwTextPropVar.ktpvEnum,
-							(int)FwTextToggleVal.kttvForceOn);
-					});
-			}
+			var tssNoMediaMessage = MakeMediaMessage(ITextStrings.ksNoMedia);
 
 			// If the user WS and segment WS are not the same direction, then we need to insert pieces in reverse
 			// logical order.
 			AddTssDirForWs(vwenv, defUserWs);
 			if (IsWsRtl(wsForSeg)!=IsWsRtl(defUserWs))
 			{
-				if (isFilePathSpecified)
-				{
-					vwenv.AddString(tssFileName);
-					vwenv.AddString(m_tssDefaultSpace);
-					vwenv.AddString(tssFileLabel);
-					AddSeparator(vwenv);
-				}
 				vwenv.AddString(tssNoMediaMessage);
 				vwenv.AddString(m_tssDefaultSpace);
 				vwenv.AddString(tssMediaLabel);
@@ -1073,22 +1051,32 @@ namespace SIL.FieldWorks.IText
 				vwenv.AddString(tssMediaLabel);
 				vwenv.AddString(m_tssDefaultSpace);
 				vwenv.AddString(tssNoMediaMessage);
-				if (isFilePathSpecified)
-				{
-					AddSeparator(vwenv);
-					vwenv.AddString(tssFileLabel);
-					vwenv.AddString(m_tssDefaultSpace);
-					vwenv.AddString(tssFileName);
-				}
 			}
 			AddTssDirForWs(vwenv, defUserWs);
 		}
 
 		/// <summary>
+		/// Adds the media playback button when the recording exists, or else the message saying
+		/// the recording was not found.
+		/// </summary>
+		private void AddPlaybackButtonOrNotFoundMessage(IVwEnv vwenv, int wsLine, ITsString tssNotFoundMessage)
+		{
+			if (tssNotFoundMessage != null)
+			{
+				AddITsStringProperty(vwenv, m_cache.DefaultUserWs, tssNotFoundMessage);
+				return;
+			}
+			AddTssDirForWs(vwenv, wsLine);
+			vwenv.AddPicture(m_PlayArrowPic.Picture, SegmentTags.kflidMediaURI, 0, 0);
+			AddTssDirForWs(vwenv, wsLine);
+		}
+
+		/// <summary>
 		/// Create a Media line for the segment that includes a media playback button,
-		/// the time offsets for the media clip, and the speaker information.
-		/// If there is no media file, the playback button is omitted,
-		/// and a "No Media" message is displayed instead of the offsets and speaker.
+		/// the time offsets for the media clip, the speaker, and the recording's file name.
+		/// If the recording is specified but not found, a message saying so replaces the
+		/// playback button. If no recording is specified, a "No Media" message replaces
+		/// everything after the line's label.
 		/// </summary>
 		/// <param name="vwenv"></param>
 		/// <param name="hvoSeg"></param>
@@ -1123,12 +1111,6 @@ namespace SIL.FieldWorks.IText
 			// Calculate width of the media label, for use indenting subsequent lines.
 			vwenv.get_StringWidth(tssMediaLabel, null, out mediaLabelWidth, out mediaLabelHeight);
 
-			// Calculate width of the media playback button (which is just a picture), for use indenting subsequent lines:
-			//		Get picture width in himetric units & convert to millipoints
-			//		Note: 1 himetric = 0.01 mm and 1 mm = 72000/25.4 millipoints
-			//		=> 1 himetric = 720/25.4 millipoints = 7200/254 millipoints
-			int mediaPlayPicWidth = m_PlayArrowPic.Picture.Width * 7200 / 254;
-
 			// Build labels for begin/end offsets, speaker, and file.
 			var tssBeginTimeLabel = MakeLabel(ITextStrings.ksBeginTimeOffset);
 			var tssEndTimeLabel = MakeLabel(ITextStrings.ksEndTimeOffset);
@@ -1139,17 +1121,36 @@ namespace SIL.FieldWorks.IText
 			string mediaFileName;
 			bool fileExists = CheckFileExistsFromUri(mediaFile, out mediaFileName);
 
-			// If there is no media file, add Media line label and a "No Media" message and skip the rest of the media line display.
-			if (!fileExists)
+			// With no recording specified, the line holds only its label and a "No Media"
+			// message.
+			if (string.IsNullOrEmpty(mediaFileName))
 			{
 				vwenv.OpenDiv();
 				// No Media Message uses the default user ws
 				SetParaDirectionAndAlignment(vwenv, defUserWs);
 				vwenv.OpenParagraph();
-				AddNoMediaMessage(vwenv, tssMediaLabel, tssFileLabel, wsForSeg, mediaFileName);
+				AddNoMediaMessage(vwenv, tssMediaLabel, wsForSeg);
 				vwenv.CloseParagraph();
 				vwenv.CloseDiv();
 				return;
+			}
+
+			// The width of the playback button, or of the message that replaces it, for use
+			// indenting subsequent lines.
+			ITsString tssNotFoundMessage = null;
+			int playbackPieceWidth;
+			if (fileExists)
+			{
+				// Get picture width in himetric units & convert to millipoints
+				// Note: 1 himetric = 0.01 mm and 1 mm = 72000/25.4 millipoints
+				// => 1 himetric = 720/25.4 millipoints = 7200/254 millipoints
+				playbackPieceWidth = m_PlayArrowPic.Picture.Width * 7200 / 254;
+			}
+			else
+			{
+				tssNotFoundMessage = MakeMediaMessage(ITextStrings.ksMediaNotFound);
+				int notFoundMessageHeight; // unused
+				vwenv.get_StringWidth(tssNotFoundMessage, null, out playbackPieceWidth, out notFoundMessageHeight);
 			}
 
 			vwenv.OpenDiv();
@@ -1182,12 +1183,12 @@ namespace SIL.FieldWorks.IText
 					if (!lineAndSegSameDir)
 					{
 						vwenv.set_IntProperty((int)FwTextPropType.ktptTrailingIndent,
-							(int)FwTextPropVar.ktpvMilliPoint, mediaLabelWidth + mediaPlayPicWidth + spaceIndent);
+							(int)FwTextPropVar.ktpvMilliPoint, mediaLabelWidth + playbackPieceWidth + spaceIndent);
 					}
 					else
 					{
 						vwenv.set_IntProperty((int)FwTextPropType.ktptLeadingIndent,
-							(int)FwTextPropVar.ktpvMilliPoint, mediaLabelWidth + mediaPlayPicWidth + spaceIndent);
+							(int)FwTextPropVar.ktpvMilliPoint, mediaLabelWidth + playbackPieceWidth + spaceIndent);
 					}
 				}
 
@@ -1285,11 +1286,9 @@ namespace SIL.FieldWorks.IText
 
 					if (bFirstLine)
 					{
-						// Add the media playback button, which is just a picture.
-						// Piece 1: Line content WS - Add media playback button.
-						AddTssDirForWs(vwenv, wssOptions[i]);
-						vwenv.AddPicture(m_PlayArrowPic.Picture, SegmentTags.kflidMediaURI, 0, 0);
-						AddTssDirForWs(vwenv, wssOptions[i]);
+						// Piece 1: Line content WS - Add media playback button, or the not-found
+						// message.
+						AddPlaybackButtonOrNotFoundMessage(vwenv, wssOptions[i], tssNotFoundMessage);
 
 						// Add the media line label, using default user WS.
 						if (!lineAndUserSameDir)
@@ -1353,11 +1352,9 @@ namespace SIL.FieldWorks.IText
 							AddTssDirForWs(vwenv, defUserWs);
 						}
 
-						// Add the media playback button, which is just a picture.
-						// Playback button piece: Line content WS - Add media playback button.
-						AddTssDirForWs(vwenv, wssOptions[i]);
-						vwenv.AddPicture(m_PlayArrowPic.Picture, SegmentTags.kflidMediaURI, 0, 0);
-						AddTssDirForWs(vwenv, wssOptions[i]);
+						// Playback button piece: Line content WS - Add media playback button, or
+						// the not-found message.
+						AddPlaybackButtonOrNotFoundMessage(vwenv, wssOptions[i], tssNotFoundMessage);
 					}
 
 					// Add begin time section and optional writing system label.
@@ -1444,10 +1441,13 @@ namespace SIL.FieldWorks.IText
 		/// </summary>
 		/// <param name="msString">A string containing the number of milliseconds to convert.</param>
 		/// <returns>An <see cref="ITsString"/> containing the formatted time, using hours, minutes, seconds, and fractional seconds as
-		/// appropriate for the input value.</returns>
+		/// appropriate for the input value. A value that is not a number of milliseconds is
+		/// returned as given, and a missing value as an empty string.</returns>
 		private ITsString GetDisplayTime(string msString, int writingSystem)
 		{
-			double ms = double.Parse(msString);
+			double ms;
+			if (!double.TryParse(msString, out ms))
+				return MakeUiElementString(msString ?? string.Empty, writingSystem, null);
 			var timeSpan = TimeSpan.FromMilliseconds(ms);
 			string displayTime;
 			if (timeSpan.Hours != 0)
