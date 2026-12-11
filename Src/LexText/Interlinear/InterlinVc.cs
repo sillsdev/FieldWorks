@@ -1057,13 +1057,13 @@ namespace SIL.FieldWorks.IText
 
 		/// <summary>
 		/// Adds the media playback button when the recording exists, or else the message saying
-		/// the recording was not found.
+		/// the recording was not found or not specified.
 		/// </summary>
-		private void AddPlaybackButtonOrNotFoundMessage(IVwEnv vwenv, int wsLine, ITsString tssNotFoundMessage)
+		private void AddPlaybackButtonOrMissingRecordingMessage(IVwEnv vwenv, int wsLine, ITsString tssMissingRecordingMessage)
 		{
-			if (tssNotFoundMessage != null)
+			if (tssMissingRecordingMessage != null)
 			{
-				AddITsStringProperty(vwenv, m_cache.DefaultUserWs, tssNotFoundMessage);
+				AddITsStringProperty(vwenv, m_cache.DefaultUserWs, tssMissingRecordingMessage);
 				return;
 			}
 			AddTssDirForWs(vwenv, wsLine);
@@ -1075,8 +1075,9 @@ namespace SIL.FieldWorks.IText
 		/// Create a Media line for the segment that includes a media playback button,
 		/// the time offsets for the media clip, the speaker, and the recording's file name.
 		/// If the recording is specified but not found, a message saying so replaces the
-		/// playback button. If no recording is specified, a "No Media" message replaces
-		/// everything after the line's label.
+		/// playback button. If no recording file is specified, a "No Media" message replaces
+		/// the playback button and the file name is omitted; when the segment also has no
+		/// speaker or times, the message is all that follows the line's label.
 		/// </summary>
 		/// <param name="vwenv"></param>
 		/// <param name="hvoSeg"></param>
@@ -1121,9 +1122,14 @@ namespace SIL.FieldWorks.IText
 			string mediaFileName;
 			bool fileExists = CheckFileExistsFromUri(mediaFile, out mediaFileName);
 
-			// With no recording specified, the line holds only its label and a "No Media"
-			// message.
-			if (string.IsNullOrEmpty(mediaFileName))
+			bool hasRecordingFile = !string.IsNullOrEmpty(mediaFileName);
+			bool hasClipDetails = segment.SpeakerRA != null
+				|| !string.IsNullOrEmpty(segment.BeginTimeOffset)
+				|| !string.IsNullOrEmpty(segment.EndTimeOffset);
+
+			// With no recording file and nothing else to show, the line holds only its label
+			// and a "No Media" message.
+			if (!hasRecordingFile && !hasClipDetails)
 			{
 				vwenv.OpenDiv();
 				// No Media Message uses the default user ws
@@ -1137,7 +1143,7 @@ namespace SIL.FieldWorks.IText
 
 			// The width of the playback button, or of the message that replaces it, for use
 			// indenting subsequent lines.
-			ITsString tssNotFoundMessage = null;
+			ITsString tssMissingRecordingMessage = null;
 			int playbackPieceWidth;
 			if (fileExists)
 			{
@@ -1148,9 +1154,10 @@ namespace SIL.FieldWorks.IText
 			}
 			else
 			{
-				tssNotFoundMessage = MakeMediaMessage(ITextStrings.ksMediaNotFound);
+				tssMissingRecordingMessage = MakeMediaMessage(
+					hasRecordingFile ? ITextStrings.ksMediaNotFound : ITextStrings.ksNoMedia);
 				int notFoundMessageHeight; // unused
-				vwenv.get_StringWidth(tssNotFoundMessage, null, out playbackPieceWidth, out notFoundMessageHeight);
+				vwenv.get_StringWidth(tssMissingRecordingMessage, null, out playbackPieceWidth, out notFoundMessageHeight);
 			}
 
 			vwenv.OpenDiv();
@@ -1215,13 +1222,13 @@ namespace SIL.FieldWorks.IText
 				{
 					// Add the file name section.
 					// Piece 1: default user WS - Add file label and filename
-					if (lineAndUserSameDir)
+					if (hasRecordingFile && lineAndUserSameDir)
 					{
 						// content within the piece is in reverse logical order, so add filename and then label
 						AddITsStringProperty(vwenv, defUserWs, MakeUiElementString(mediaFileName, defUserWs, null));
 						AddFormattedLabel(vwenv, tssFileLabel, lineAndSegSameDir, lineAndUserSameDir);
 					}
-					else
+					else if (hasRecordingFile)
 					{
 						// content within the piece is in logical order, so add label and then filename
 						AddFormattedLabel(vwenv, tssFileLabel, lineAndSegSameDir, lineAndUserSameDir);
@@ -1286,9 +1293,9 @@ namespace SIL.FieldWorks.IText
 
 					if (bFirstLine)
 					{
-						// Piece 1: Line content WS - Add media playback button, or the not-found
-						// message.
-						AddPlaybackButtonOrNotFoundMessage(vwenv, wssOptions[i], tssNotFoundMessage);
+						// Piece 1: Line content WS - Add media playback button, or the
+						// missing-recording message.
+						AddPlaybackButtonOrMissingRecordingMessage(vwenv, wssOptions[i], tssMissingRecordingMessage);
 
 						// Add the media line label, using default user WS.
 						if (!lineAndUserSameDir)
@@ -1353,8 +1360,8 @@ namespace SIL.FieldWorks.IText
 						}
 
 						// Playback button piece: Line content WS - Add media playback button, or
-						// the not-found message.
-						AddPlaybackButtonOrNotFoundMessage(vwenv, wssOptions[i], tssNotFoundMessage);
+						// the missing-recording message.
+						AddPlaybackButtonOrMissingRecordingMessage(vwenv, wssOptions[i], tssMissingRecordingMessage);
 					}
 
 					// Add begin time section and optional writing system label.
@@ -1417,13 +1424,13 @@ namespace SIL.FieldWorks.IText
 
 					// Add the file name piece.
 					// Default user WS - Add file label and filename
-					if (lineAndUserSameDir)
+					if (hasRecordingFile && lineAndUserSameDir)
 					{
 						// content within the piece should be in logical order, so add label and then filename
 						AddFormattedLabel(vwenv, tssFileLabel, lineAndSegSameDir, lineAndUserSameDir);
 						AddITsStringProperty(vwenv, defUserWs, MakeUiElementString(mediaFileName, defUserWs, null));
 					}
-					else
+					else if (hasRecordingFile)
 					{
 						// content within the piece should be in reverse logical order, so add filename and then label
 						AddITsStringProperty(vwenv, defUserWs, MakeUiElementString(mediaFileName, defUserWs, null));

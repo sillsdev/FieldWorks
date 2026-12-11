@@ -97,12 +97,46 @@ namespace SIL.FieldWorks.IText
 		}
 
 		[Test]
-		public void AddMedia_NoRecordingSpecified_ShowsOnlyNoMediaMessage()
+		public void AddMedia_NoRecordingSpeakerOrTimes_ShowsOnlyNoMediaMessage()
 		{
+			m_segment.SpeakerRA = null;
+
 			string mediaLine = DrawMediaLine();
 
 			Assert.That(mediaLine, Does.Contain(ITextStrings.ksNoMedia));
-			Assert.That(mediaLine, Does.Not.Contain(SpeakerName), "with no recording, the line holds only the No Media message");
+			Assert.That(mediaLine, Does.Not.Contain(ITextStrings.ksBeginTimeOffset),
+				"with nothing else to show, the line holds only the No Media message");
+		}
+
+		[Test]
+		public void AddMedia_NoRecordingSpecified_ShowsNoMediaWithSpeakerAndTimes()
+		{
+			m_segment.BeginTimeOffset = "1000";
+			m_segment.EndTimeOffset = "2500";
+
+			int pictureCount;
+			string mediaLine = DrawMediaLine(out pictureCount);
+
+			Assert.That(mediaLine, Does.Contain(ITextStrings.ksNoMedia));
+			Assert.That(mediaLine, Does.Contain(SpeakerName), "the speaker shows although no recording is specified");
+			Assert.That(mediaLine, Does.Contain("1.00"));
+			Assert.That(mediaLine, Does.Contain("2.50"));
+			Assert.That(mediaLine, Does.Not.Contain(ITextStrings.ksFile), "there is no file name to show");
+			Assert.That(pictureCount, Is.EqualTo(0));
+		}
+
+		[Test]
+		public void AddMedia_RecordingAtWebAddress_ShowsNoMediaWithSpeaker()
+		{
+			var recording = Cache.ServiceLocator.GetInstance<ICmMediaURIFactory>().Create();
+			m_text.MediaFilesOA.MediaURIsOC.Add(recording);
+			recording.MediaURI = "https://example.org/recordings/" + MissingFileName;
+			m_segment.MediaURIRA = recording;
+
+			string mediaLine = DrawMediaLine();
+
+			Assert.That(mediaLine, Does.Contain(ITextStrings.ksNoMedia));
+			Assert.That(mediaLine, Does.Contain(SpeakerName));
 		}
 
 		[Test]
