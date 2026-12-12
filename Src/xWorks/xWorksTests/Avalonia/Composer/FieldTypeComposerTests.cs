@@ -105,8 +105,10 @@ namespace SIL.FieldWorks.XWorks
 
 				var restricted = ComposedFormRow(RestrictFormRowTo(form, offered.Id), null);
 
-				Assert.That(restricted.Values.Select(v => v.WsTag), Is.EqualTo(new[] { offered.Id }),
-					"the row shows exactly the writing system chosen, not every writing system");
+				// The default vernacular holds the form "casa", so it stays beside the choice.
+				Assert.That(restricted.Values.Select(v => v.WsTag),
+					Is.EqualTo(new[] { DefaultVernacularId, offered.Id }),
+					"the row shows the writing system chosen plus the one holding data, not every one");
 
 				// Show all right now reveals every OPTION, unchecked ones included.
 				var templateId = ViewDefinitionOverrideEditor.StripRuntimeSuffix(form.StableId);
@@ -122,6 +124,83 @@ namespace SIL.FieldWorks.XWorks
 					Cache.ServiceLocator.WritingSystems.VernacularWritingSystems.Remove(offered));
 			}
 		}
+
+		// LT-22777: a stored selection governs only empty alternatives. Fixture data: the
+		// default vernacular holds "casa"; the two added writing systems are empty.
+		[Test]
+		public void PerFieldWs_KeepsAnUnchosenAlternativeThatHoldsData_InOptionOrder()
+		{
+			CoreWritingSystemDefinition empty = null;
+			CoreWritingSystemDefinition chosen = null;
+			NonUndoableUnitOfWorkHelper.Do(Cache.ActionHandlerAccessor, () =>
+			{
+				var manager = Cache.ServiceLocator.WritingSystemManager;
+				manager.GetOrSet("es", out empty);
+				manager.GetOrSet("de", out chosen);
+				Cache.ServiceLocator.WritingSystems.AddToCurrentVernacularWritingSystems(empty);
+				Cache.ServiceLocator.WritingSystems.AddToCurrentVernacularWritingSystems(chosen);
+			});
+			try
+			{
+				var form = ComposedFormRow(null, null);
+				Assume.That(form.Values.Select(v => v.WsTag),
+					Is.SupersetOf(new[] { DefaultVernacularId, empty.Id, chosen.Id }),
+					"precondition: the unrestricted row shows all three vernaculars");
+
+				var restricted = ComposedFormRow(RestrictFormRowTo(form, chosen.Id), null);
+
+				Assert.That(restricted.Values.Select(v => v.WsTag),
+					Is.EqualTo(new[] { DefaultVernacularId, chosen.Id }),
+					"the unchosen alternative holding data stays, in option order; the empty one goes");
+			}
+			finally
+			{
+				NonUndoableUnitOfWorkHelper.Do(Cache.ActionHandlerAccessor, () =>
+				{
+					Cache.ServiceLocator.WritingSystems.CurrentVernacularWritingSystems.Remove(empty);
+					Cache.ServiceLocator.WritingSystems.CurrentVernacularWritingSystems.Remove(chosen);
+				});
+			}
+		}
+
+		// LT-22777: clearing a writing system's checkbox in Set Up Writing Systems hides only
+		// the empty alternatives in it.
+		[Test]
+		public void ProjectUntickedWs_KeepsAnAlternativeThatHoldsData()
+		{
+			CoreWritingSystemDefinition withData = null;
+			CoreWritingSystemDefinition empty = null;
+			NonUndoableUnitOfWorkHelper.Do(Cache.ActionHandlerAccessor, () =>
+			{
+				var manager = Cache.ServiceLocator.WritingSystemManager;
+				manager.GetOrSet("es", out withData);
+				manager.GetOrSet("de", out empty);
+				Cache.ServiceLocator.WritingSystems.VernacularWritingSystems.Add(withData);
+				Cache.ServiceLocator.WritingSystems.VernacularWritingSystems.Add(empty);
+				m_entry.LexemeFormOA.Form.set_String(withData.Handle,
+					TsStringUtils.MakeString("casa-es", withData.Handle));
+			});
+			try
+			{
+				var tags = ComposedFormRow(null, null).Values.Select(v => v.WsTag).ToList();
+
+				Assert.That(tags, Does.Contain(withData.Id),
+					"an unticked writing system holding data still shows");
+				Assert.That(tags, Does.Not.Contain(empty.Id),
+					"an unticked writing system with no data stays hidden");
+			}
+			finally
+			{
+				NonUndoableUnitOfWorkHelper.Do(Cache.ActionHandlerAccessor, () =>
+				{
+					Cache.ServiceLocator.WritingSystems.VernacularWritingSystems.Remove(withData);
+					Cache.ServiceLocator.WritingSystems.VernacularWritingSystems.Remove(empty);
+				});
+			}
+		}
+
+		private string DefaultVernacularId
+			=> Cache.ServiceLocator.WritingSystems.DefaultVernacularWritingSystem.Id;
 
 		[Test]
 		public void PerFieldWs_WithNothingStored_ShowsWhatItAlwaysShowed()
