@@ -56,6 +56,22 @@ namespace SIL.FieldWorks.WordWorks.Parser
 				Is.EqualTo(new[] { env, prefix, suffix }.Where(e => e != null)));
 		}
 
+		/// <summary>A template group begins with no template, which the trace names
+		/// "***", while each template's end keeps its own name.</summary>
+		[Test]
+		public void TemplateGroup_NamesMissingTemplateWithStars()
+		{
+			var template = new AffixTemplate { Name = "Verb" };
+
+			m_manager.BeginUnapplyTemplate(null, m_word);
+			m_manager.EndUnapplyTemplate(template, m_word, true, FailureReason.None);
+
+			Assert.That(m_trace.Element("TemplateAnalysisTraceIn").Element("AffixTemplate").Value,
+				Is.EqualTo("***"));
+			Assert.That(m_trace.Element("TemplateAnalysisTraceOut").Element("AffixTemplate").Value,
+				Is.EqualTo("Verb"));
+		}
+
 		/// <summary>Records the rejected allomorph with each supplied failed
 		/// alternative.</summary>
 		[Test]

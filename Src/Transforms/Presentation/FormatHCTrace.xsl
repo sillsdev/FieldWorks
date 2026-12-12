@@ -1354,13 +1354,24 @@ ShowMorph
 														<xsl:text>color:</xsl:text>
 														<xsl:value-of select="$sFailureColor"/>
 													</xsl:attribute>
+													<!-- A template group begins with no template, so a failed template is named by its own end node. -->
+													<xsl:variable name="failedTemplate">
+														<xsl:choose>
+															<xsl:when test="string-length(normalize-space(AffixTemplate)) > 0">
+																<xsl:value-of select="normalize-space(AffixTemplate)"/>
+															</xsl:when>
+															<xsl:otherwise>
+																<xsl:value-of select="normalize-space($template)"/>
+															</xsl:otherwise>
+														</xsl:choose>
+													</xsl:variable>
 													<xsl:text>Template </xsl:text>
-													<xsl:if test="string-length(normalize-space($template)) > 0">
+													<xsl:if test="string-length($failedTemplate) > 0">
 														<span>
 															<xsl:attribute name="style">
 																<xsl:call-template name="GetAnalysisFont"/>
 															</xsl:attribute>
-															<xsl:value-of select="normalize-space($template)"/>
+															<xsl:value-of select="$failedTemplate"/>
 														</span>
 													</xsl:if>
 													<xsl:text> failed.</xsl:text>
