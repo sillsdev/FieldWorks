@@ -260,6 +260,7 @@ namespace SIL.FieldWorks.ParatextLexiconPlugin
 				m_cacheCache.Clear();
 			}
 
+			m_ui.Dispose();
 			Sldr.Cleanup();
 		}
 

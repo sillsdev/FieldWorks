@@ -5,21 +5,28 @@
 using System;
 using System.ComponentModel;
 using System.IO;
+using System.Threading;
 using System.Windows.Forms;
 using SIL.FieldWorks.Common.FwUtils;
 using SIL.LCModel;
 using SIL.LCModel.Utils;
+using SIL.ObjectModel;
 
 namespace SIL.FieldWorks.ParatextLexiconPlugin
 {
-	internal class ParatextLexiconPluginLcmUI : ILcmUI
+	internal class ParatextLexiconPluginLcmUI : DisposableBase, ILcmUI
 	{
 		private readonly UserActivityMonitor m_activityMonitor;
+		private readonly ThreadHelper m_uiThread;
 
 		public ParatextLexiconPluginLcmUI()
 		{
 			m_activityMonitor = new UserActivityMonitor();
 			m_activityMonitor.StartMonitoring();
+			// LT-22928: only an STA thread can host the target; on a thread that never pumps
+			// messages, every marshaled call would wait forever.
+			if (Thread.CurrentThread.GetApartmentState() == ApartmentState.STA)
+				m_uiThread = new ThreadHelper();
 		}
 
 		public bool ConflictingSave()
@@ -119,10 +126,18 @@ namespace SIL.FieldWorks.ParatextLexiconPlugin
 				MessageBoxIcon.Error) == DialogResult.Yes);
 		}
 
+		/// <summary>
+		/// Gets the object that runs work on the thread that constructed this object, for as
+		/// long as this object lives, whichever windows open or close on that thread
+		/// (LT-22928). When that thread is not a single-threaded apartment, gets the active or
+		/// first open form instead, or null when no form is open.
+		/// </summary>
 		public ISynchronizeInvoke SynchronizeInvoke
 		{
 			get
 			{
+				if (m_uiThread != null)
+					return m_uiThread;
 				Form form = Form.ActiveForm;
 				if (form != null)
 					return form;
@@ -135,7 +150,12 @@ namespace SIL.FieldWorks.ParatextLexiconPlugin
 		public DateTime LastActivityTime
 		{
 			get { return m_activityMonitor.LastActivityTime; }
+		}
 
+		protected override void DisposeManagedResources()
+		{
+			m_activityMonitor.StopMonitoring();
+			m_uiThread?.Dispose();
 		}
 	}
 }
