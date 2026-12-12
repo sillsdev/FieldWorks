@@ -41,6 +41,7 @@ namespace SIL.FieldWorks.WordWorks.Parser
 			InvalidAffixProcess,
 			InvalidPhoneme,
 			DuplicateGrapheme,
+			DuplicateBoundaryMarker,
 			InvalidEnvironment,
 			InvalidRedupForm,
 			InvalidRewriteRule,
@@ -75,6 +76,11 @@ namespace SIL.FieldWorks.WordWorks.Parser
 			public void DuplicateGrapheme(IPhPhoneme phoneme)
 			{
 				m_loadErrors.Add(Tuple.Create(LoadErrorType.DuplicateGrapheme, (ICmObject) phoneme));
+			}
+
+			public void DuplicateBoundaryMarker(IPhBdryMarker bdry)
+			{
+				m_loadErrors.Add(Tuple.Create(LoadErrorType.DuplicateBoundaryMarker, (ICmObject) bdry));
 			}
 
 			public void InvalidEnvironment(IMoForm form, IPhEnvironment env, string reason, IMoMorphSynAnalysis msa)
@@ -1501,6 +1507,138 @@ namespace SIL.FieldWorks.WordWorks.Parser
 			Assert.That(m_lang.Strata[0].CharacterDefinitionTable.Count, Is.EqualTo(27));
 			Assert.That(m_loadErrors.Count, Is.EqualTo(1));
 			Assert.That(m_loadErrors[0].Item1, Is.EqualTo(LoadErrorType.DuplicateGrapheme));
+		}
+
+		[Test]
+		public void DuplicateBoundaryMarkers()
+		{
+			AddBdry(Guid.NewGuid(), "~");
+			AddBdry(Guid.NewGuid(), "~");
+			LoadLanguage();
+
+			Assert.That(m_lang.Strata[0].CharacterDefinitionTable.Contains("~"), Is.True);
+			Assert.That(m_loadErrors.Count, Is.EqualTo(1));
+			Assert.That(m_loadErrors[0].Item1, Is.EqualTo(LoadErrorType.DuplicateBoundaryMarker));
+			Assert.That(m_loadErrors[0].Item2, Is.InstanceOf<IPhBdryMarker>());
+		}
+
+		[Test]
+		public void DuplicateMorphBoundaryRepresentation_SystemMarkerWins()
+		{
+			// recreate the system morpheme boundary after a custom "+" marker so the custom
+			// one is iterated first
+			var customBdry = RecreateMorphBdryAfterCustomMarker("+");
+			LoadLanguage();
+
+			Assert.That(m_loadErrors.Count, Is.EqualTo(1));
+			Assert.That(m_loadErrors[0].Item1, Is.EqualTo(LoadErrorType.DuplicateBoundaryMarker));
+			Assert.That(m_loadErrors[0].Item2, Is.EqualTo(customBdry));
+			// the system boundary still drives morpheme boundaries
+			CharacterDefinition cd;
+			Assert.That(m_lang.Strata[0].CharacterDefinitionTable.TryGetValue("+", out cd), Is.True);
+		}
+
+		[Test]
+		public void DuplicateNullBoundaryRepresentation_SystemMarkerWins()
+		{
+			var customBdry = RecreateMorphBdryAfterCustomMarker("\u2205");
+			Assert.That(() => LoadLanguage(), Throws.Nothing);
+
+			Assert.That(m_loadErrors.Count, Is.EqualTo(1));
+			Assert.That(m_loadErrors[0].Item1, Is.EqualTo(LoadErrorType.DuplicateBoundaryMarker));
+			Assert.That(m_loadErrors[0].Item2, Is.EqualTo(customBdry));
+		}
+
+		[Test]
+		public void BoundaryMarkerWithOnlyDottedCircles_IsIgnoredWithoutWarning()
+		{
+			AddBdry(Guid.NewGuid(), "\u25CC");
+			Assert.That(() => LoadLanguage(), Throws.Nothing);
+
+			Assert.That(m_loadErrors, Is.Empty);
+		}
+
+		[Test]
+		public void MissingSystemMorphBoundary_LoadsWithDefaultMorphBoundary()
+		{
+			var phonemeSet = Cache.LanguageProject.PhonologicalDataOA.PhonemeSetsOS[0];
+			phonemeSet.BoundaryMarkersOC.Remove(GetBdry(LangProjectTags.kguidPhRuleMorphBdry));
+			Assert.That(() => LoadLanguage(), Throws.Nothing);
+
+			Assert.That(m_loadErrors, Is.Empty);
+			Assert.That(m_lang.Strata[0].CharacterDefinitionTable.Contains("+"), Is.True);
+		}
+
+		[Test]
+		public void SystemMorphBoundaryCodedAsNull_SkippedAndDefaultMorphBoundaryUsed()
+		{
+			var phonemeSet = Cache.LanguageProject.PhonologicalDataOA.PhonemeSetsOS[0];
+			phonemeSet.BoundaryMarkersOC.Remove(GetBdry(LangProjectTags.kguidPhRuleMorphBdry));
+			AddBdry(LangProjectTags.kguidPhRuleMorphBdry, "\u2205");
+			Assert.That(() => LoadLanguage(), Throws.Nothing);
+
+			Assert.That(m_loadErrors.Count, Is.EqualTo(1));
+			Assert.That(m_loadErrors[0].Item1, Is.EqualTo(LoadErrorType.DuplicateBoundaryMarker));
+			Assert.That(m_loadErrors[0].Item2, Is.EqualTo(GetBdry(LangProjectTags.kguidPhRuleMorphBdry)));
+			Assert.That(m_lang.Strata[0].CharacterDefinitionTable.Contains("+"), Is.True);
+		}
+
+		[Test]
+		public void SystemMorphBoundaryCodedDifferently_CustomPlusMarkerStillLoads()
+		{
+			var phonemeSet = Cache.LanguageProject.PhonologicalDataOA.PhonemeSetsOS[0];
+			phonemeSet.BoundaryMarkersOC.Remove(GetBdry(LangProjectTags.kguidPhRuleMorphBdry));
+			AddBdry(LangProjectTags.kguidPhRuleMorphBdry, "=");
+			AddBdry(Guid.NewGuid(), "+");
+			ILexEntry entry = AddEntry(MoMorphTypeTags.kguidMorphSuffix, "\u026fd", "gloss", new SandboxGenericMSA {MsaType = MsaType.kUnclassified});
+			var allo = (IMoAffixAllomorph) entry.LexemeFormOA;
+			allo.PhoneEnvRC.Add(AddEnvironment("/ #[C] _ [C]"));
+			LoadLanguage();
+
+			// the rules insert a literal "+", so the morpheme boundary stays the "+" definition
+			Assert.That(m_loadErrors, Is.Empty);
+			CharacterDefinition cd;
+			Assert.That(m_lang.Strata[0].CharacterDefinitionTable.TryGetValue("+", out cd), Is.True);
+			Assert.That(m_lang.Strata[0].CharacterDefinitionTable.Contains("="), Is.True);
+
+			// a broken morpheme boundary (the system "=") would show up as "=" in PrefixNull
+			var rule = (AffixProcessRule) m_lang.Strata[0].MorphologicalRules[0];
+			Assert.That(rule.Allomorphs[0].Lhs.Select(p => p.ToString()), Is.EqualTo(new[] {PrefixNull + ConsFS + SuffixNull}));
+		}
+
+		private IPhBdryMarker RecreateMorphBdryAfterCustomMarker(string customRep)
+		{
+			var phonemeSet = Cache.LanguageProject.PhonologicalDataOA.PhonemeSetsOS[0];
+			phonemeSet.BoundaryMarkersOC.Remove(GetBdry(LangProjectTags.kguidPhRuleMorphBdry));
+			Guid guid = Guid.NewGuid();
+			AddBdry(guid, customRep);
+			AddBdry(LangProjectTags.kguidPhRuleMorphBdry, "+");
+			return GetBdry(guid);
+		}
+
+		[Test]
+		public void PhonemeSharingSystemBoundaryRepresentation_PhonemeSkipped()
+		{
+			AddPhoneme("plus", new FS {{"cons", "+"}}, "+");
+			AddPhoneme("nullph", new FS {{"cons", "+"}}, "\u2205");
+			Assert.That(() => LoadLanguage(), Throws.Nothing);
+
+			Assert.That(m_loadErrors.Count, Is.EqualTo(2));
+			Assert.That(m_loadErrors.All(e => e.Item1 == LoadErrorType.DuplicateGrapheme), Is.True);
+		}
+
+		[Test]
+		public void BoundaryMarkerSharingPhonemeGrapheme()
+		{
+			AddBdry(Guid.NewGuid(), "n");
+			LoadLanguage();
+
+			Assert.That(m_loadErrors.Count, Is.EqualTo(1));
+			Assert.That(m_loadErrors[0].Item1, Is.EqualTo(LoadErrorType.DuplicateBoundaryMarker));
+			CharacterDefinition cd;
+			Assert.That(m_lang.Strata[0].CharacterDefinitionTable.TryGetValue("n", out cd), Is.True);
+			// the phoneme has features, so check unifiability rather than equality
+			Assert.That(cd.FeatureStruct.IsUnifiable(FeatureStruct.New().Symbol(HCFeatureSystem.Segment).Feature(HCFeatureSystem.StrRep).EqualTo("n").Value), Is.True);
 		}
 
 		private XElement TraceWord(string word)
