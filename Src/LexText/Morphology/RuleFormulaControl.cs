@@ -6,6 +6,7 @@ using System;
 using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
+using System.Text.RegularExpressions;
 using System.Xml;
 using System.Windows.Forms;
 using SIL.FieldWorks.Common.FwUtils;
@@ -986,54 +987,139 @@ namespace SIL.FieldWorks.XWorks.MorphologyEditor
 		}
 
 		/// <summary>
-		/// True when two or more distinct rules use <paramref name="natClass"/>.
+		/// The distinct objects that use <paramref name="natClass"/>: phonological rules and
+		/// affix processes whose contexts refer to it, then environments whose text names its
+		/// abbreviation. When several classes share an abbreviation, environments naming it
+		/// are credited only to the last of them in the project's natural class list, the class
+		/// the HermitCrab parser resolves the abbreviation to. Allomorphs are not included,
+		/// since an allomorph uses a natural class through an environment that names it. The
+		/// users are found as the sequence is read, so reading only part of it does only part
+		/// of the search.
 		/// </summary>
-		internal static bool IsUsedByMoreThanOneRule(IPhNaturalClass natClass)
+		internal static IEnumerable<ICmObject> GetUsers(IPhNaturalClass natClass)
 		{
-			var rules = new HashSet<ICmObject>();
+			var users = new HashSet<ICmObject>();
 			var visited = new HashSet<ICmObject>();
+
+			// Search for phonological rules and affix processes that use the NC.
 			foreach (ICmObject referrer in natClass.ReferringObjects)
 			{
-				CollectOwningRules(referrer, rules, visited);
-				if (rules.Count > 1)
+				foreach (ICmObject rule in OwningRules(referrer, visited))
+				{
+					// A rule may refer to the same NC more than once,
+					// but it is still a single user of the NC.
+					// Hence, a referring rule is returned only the first time it is found.
+					if (users.Add(rule))
+						yield return rule;
+				}
+			}
+
+			// Search for environments that use the NC.
+			if (!HasAbbreviation(natClass))
+				// Environments name a class only by abbreviation, so one without an abbreviation
+				// can't be named; BestAnalysisAlternative would give "***" for it.
+				yield break;
+			string abbr = natClass.Abbreviation.BestAnalysisAlternative.Text;
+
+			IPhPhonData phonData = natClass.Cache.LangProject.PhonologicalDataOA;
+
+			// HermitCrab resolves a shared abbreviation to the last class that has it, so only
+			// that class is named by environments that use the abbreviation.
+			IPhNaturalClass resolved = phonData.NaturalClassesOS.LastOrDefault(
+				nc => nc.Abbreviation.BestAnalysisAlternative.Text == abbr);
+			if (resolved != natClass)
+				yield break;
+
+			foreach (IPhEnvironment env in phonData.EnvironmentsOS)
+			{
+				// A referring environment is a single user of an NC,
+				// regardless of how many times it references the NC;
+				// so it is returned only the first time it is found.
+				if (NamesNaturalClass(env.StringRepresentation?.Text, abbr) && users.Add(env))
+					yield return env;
+			}
+		}
+
+		/// <summary>
+		/// The number of distinct phonological rules, affix processes and environments that use
+		/// <paramref name="natClass"/>.
+		/// </summary>
+		internal static int CountUsages(IPhNaturalClass natClass)
+		{
+			return GetUsers(natClass).Count();
+		}
+
+		// A natural class token in environment text: "[abbr]" or the indexed form "[abbr^n]".
+		private static readonly Regex s_naturalClassToken =
+			new Regex(@"\[\s*([^\]\^]+?)\s*(?:\^\s*\d+\s*)?\]");
+
+		/// <summary>
+		/// True when <paramref name="text"/> contains a natural class token, "[abbr]" or
+		/// "[abbr^n]", whose abbreviation is exactly <paramref name="abbr"/>. Spaces inside the
+		/// brackets are ignored; the comparison is case-sensitive.
+		/// </summary>
+		internal static bool NamesNaturalClass(string text, string abbr)
+		{
+			if (string.IsNullOrEmpty(text) || string.IsNullOrEmpty(abbr))
+				return false;
+			foreach (Match match in s_naturalClassToken.Matches(text))
+			{
+				if (match.Groups[1].Value == abbr)
 					return true;
 			}
 			return false;
 		}
 
-		private static void CollectOwningRules(ICmObject obj, HashSet<ICmObject> rules,
+		/// <summary>
+		/// True when two or more distinct phonological rules, affix processes or environments
+		/// use <paramref name="natClass"/>, counted as <see cref="GetUsers"/> finds them.
+		/// </summary>
+		internal static bool HasMoreThanOneUser(IPhNaturalClass natClass)
+		{
+			// GetUsers search stops at the second user instead of looping through all users.
+			return GetUsers(natClass).Skip(1).Any();
+		}
+
+		/// <summary>
+		/// The phonological rules and affix processes that own <paramref name="obj"/>, or that
+		/// own a phonological context referring to it, directly or through other contexts.
+		/// A rule may be returned more than once. Objects already in <paramref name="visited"/>
+		/// are skipped, and each object examined is added to it.
+		/// </summary>
+		private static IEnumerable<ICmObject> OwningRules(ICmObject obj,
 			HashSet<ICmObject> visited)
 		{
 			// Skip this object if we've already seen it.
 			if (!visited.Add(obj))
-				return;
+				yield break;
 
 			// IPhSegmentRule covers regular or metathesis rules; IMoAffixProcess covers APRs
 			ICmObject rule = (ICmObject)obj.OwnerOfClass<IPhSegmentRule>()
 							 ?? obj.OwnerOfClass<IMoAffixProcess>();
 			if (rule != null)
-			{
-				rules.Add(rule);
-			}
+				yield return rule;
 
 			// If the object isn't a phonological context, any other referring objects are
 			// not rules (they may be environments, allomorphs, etc).
 			if (!(obj is IPhPhonContext))
-				return;
+				yield break;
 
 			// If the object is a phonological context, we need to check the referrers of
 			// its referrers for other rules.
 			foreach (ICmObject referrer in obj.ReferringObjects)
-				CollectOwningRules(referrer, rules, visited);
+			{
+				foreach (ICmObject referrerRule in OwningRules(referrer, visited))
+					yield return referrerRule;
+			}
 		}
 
 		/// <summary>
 		/// Brings the "shared" prefix on a generated natural class name in line with how many
-		/// rules use the class: a generated name is prefixed while more than one rule uses the
-		/// class and unprefixed otherwise. Only the name alternative that
-		/// <see cref="IsFeatureBasedNCUserDefined(IPhNCFeatures)"/> reads is changed. A name the
-		/// user has altered, or the name of a class the user has given an abbreviation, is left
-		/// alone. Must be called inside a unit of work.
+		/// users the class has (see <see cref="HasMoreThanOneUser"/>): a generated name is
+		/// prefixed while the class has more than one user and unprefixed otherwise. Only the
+		/// name alternative that <see cref="IsFeatureBasedNCUserDefined(IPhNCFeatures)"/> reads
+		/// is changed. A name the user has altered, or the name of a class the user has given an
+		/// abbreviation, is left alone. Must be called inside a unit of work.
 		/// </summary>
 		/// <returns>True if the name was changed.</returns>
 		internal static bool SyncSharedPrefix(IPhNCFeatures natClass)
@@ -1050,7 +1136,7 @@ namespace SIL.FieldWorks.XWorks.MorphologyEditor
 			if (HasAbbreviation(natClass))
 				return false;
 
-			bool isShared = IsUsedByMoreThanOneRule(natClass);
+			bool isShared = HasMoreThanOneUser(natClass);
 			if (isShared == hasSharedPrefix)
 				return false;
 
@@ -1121,14 +1207,14 @@ namespace SIL.FieldWorks.XWorks.MorphologyEditor
 		/// <comments>
 		/// A user-defined natural class either has no name, has a name assigned by the user,
 		/// has an abbreviation assigned by the user, or has a generated name but the class
-		/// is shared by more than one rule.
+		/// is used by more than one phonological rule, affix process or environment.
 		/// Natural classes are auto-generated when a user assigns phonological features,
 		/// and they receive auto-generated names of a specific form.
 		/// </comments>
 		/// <returns>
 		/// Returns false if the natural class is not feature based,
 		/// or if it has no abbreviation, and it has an auto-generated name
-		/// and is used by at most one rule.
+		/// and is used by at most one phonological rule, affix process or environment.
 		/// Returns true otherwise (including if the class has no name).
 		/// </returns>
 		public bool IsFeatureBasedNCUserDefined()
@@ -1143,7 +1229,7 @@ namespace SIL.FieldWorks.XWorks.MorphologyEditor
 		/// <summary>
 		/// Reports whether a feature-based natural class is user defined.
 		/// Returns true if the class has no name or a name that was not auto-generated,
-		/// if the class has an abbreviation, or if the class is used by more than one rule.
+		/// if the class has an abbreviation, or if <see cref="HasMoreThanOneUser"/> is true.
 		/// Returns false otherwise, including if <paramref name="natClass"/> is null.
 		/// </summary>
 		public static bool IsFeatureBasedNCUserDefined(IPhNCFeatures natClass)
@@ -1165,9 +1251,9 @@ namespace SIL.FieldWorks.XWorks.MorphologyEditor
 			if (HasAbbreviation(natClass))
 				return true;
 
-			// If a generated class is used by more than one rule, the user has chosen to link it
-			// to multiple rules, and it should be treated as user defined.
-			return IsUsedByMoreThanOneRule(natClass);
+			// A generated class with more than one user has been linked to them by the user,
+			// so it is treated as user defined.
+			return HasMoreThanOneUser(natClass);
 		}
 
 		/// <summary>
