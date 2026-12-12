@@ -736,5 +736,17 @@ namespace SIL.FieldWorks.XWorks
 			return "bob";
 		}
 	}
+
+	/// <summary>
+	/// Finds the test classes in this region by name. Assign Resolve to the TypeResolver of
+	/// a root node whose FieldDescription names one of them.
+	/// </summary>
+	internal static class TestModelTypes
+	{
+		internal static Type Resolve(string className)
+		{
+			return typeof(TestRootClass).Assembly.GetType(className);
+		}
+	}
 	#endregion
 }

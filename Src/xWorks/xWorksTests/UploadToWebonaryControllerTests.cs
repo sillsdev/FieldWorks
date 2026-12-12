@@ -119,7 +119,6 @@ namespace SIL.FieldWorks.XWorks
 		[OneTimeTearDown]
 		public override void FixtureTeardown()
 		{
-			ConfiguredLcmGenerator.Init();
 			base.FixtureTeardown();
 			Dispose();
 		}
@@ -213,7 +212,6 @@ namespace SIL.FieldWorks.XWorks
 				mockView.Model.Configurations = testConfig;
 				mockView.Model.Reversals = reversalConfig;
 				// Build model sufficient to generate xhtml and css
-				ConfiguredLcmGenerator.Init();
 				var mainHeadwordNode = new ConfigurableDictionaryNode
 				{
 					FieldDescription = "HeadWord",
@@ -469,13 +467,11 @@ namespace SIL.FieldWorks.XWorks
 		/// </summary>
 		public UploadToWebonaryModel SetUpModel()
 		{
-			ConfiguredLcmGenerator.AssemblyFile = "xWorksTests";
-
 			var testConfig = new Dictionary<string, DictionaryConfigurationModel>();
 			testConfig["Test Config"] = new DictionaryConfigurationModel
 			{
 				Parts = new List<ConfigurableDictionaryNode> {
-					new ConfigurableDictionaryNode { FieldDescription = "SIL.FieldWorks.XWorks.TestRootClass"}
+					new ConfigurableDictionaryNode { TypeResolver = TestModelTypes.Resolve, FieldDescription = "SIL.FieldWorks.XWorks.TestRootClass"}
 				}
 			};
 

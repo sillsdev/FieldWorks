@@ -50,7 +50,6 @@ namespace SIL.FieldWorks.XWorks
 		{
 			base.FixtureSetup();
 
-			ConfiguredLcmGenerator.Init();
 			FwRegistrySettings.Init();
 			m_application = new MockFwXApp(new MockFwManager { Cache = Cache }, null, null);
 			var configFilePath = Path.Combine(FwDirectoryFinder.CodeDirectory,
