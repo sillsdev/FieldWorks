@@ -391,7 +391,8 @@ namespace SIL.PrepFLExDB
 
 		private void ReloadListsArea()
 		{
-			FwUtils.Publisher.Publish(new PublisherParameterObject(EventConstants.ReloadAreaTools, "lists", PropTable.GetWindow()));
+			if (PropTable != null)
+				FwUtils.Publisher.Publish(new PublisherParameterObject(EventConstants.ReloadAreaTools, "lists", PropTable.GetWindow()));
 		}
 	}
 }
