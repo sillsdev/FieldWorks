@@ -91,7 +91,7 @@ namespace SIL.FieldWorks.XWorks
 
 		private ConfiguredLcmGenerator.GeneratorSettings DefaultSettings
 		{
-			get { return new ConfiguredLcmGenerator.GeneratorSettings(Cache, m_propertyTable, false, false, null); }
+			get { return FwGeneratorSettings.Create(Cache, m_propertyTable, false, false, null); }
 		}
 
 		public static List<ConfigurableDictionaryNode> NodeList(ConfigurableDictionaryNode node)
@@ -112,7 +112,7 @@ namespace SIL.FieldWorks.XWorks
 		[Test]
 		public void GenerateCssForConfiguration_NullModelThrowsNullArgument()
 		{
-			Assert.Throws(typeof(ArgumentNullException), () => CssGenerator.GenerateCssFromConfiguration(null, m_propertyTable));
+			Assert.Throws(typeof(ArgumentNullException), () => CssGenerator.GenerateCssFromConfiguration(null, Cache, m_styleSheet));
 		}
 
 		[Test]
@@ -124,7 +124,7 @@ namespace SIL.FieldWorks.XWorks
 			var mediatorStyles = FontHeightAdjuster.StyleSheetFromPropertyTable(m_propertyTable);
 			var styleSheet = new StyleSheet();
 			//SUT
-			styleSheet.Rules.AddRange(CssGenerator.GenerateLetterHeaderCss(m_propertyTable, mediatorStyles));
+			styleSheet.Rules.AddRange(CssGenerator.GenerateLetterHeaderCss(Cache, mediatorStyles));
 			// verify that the css result contains boilerplate rules and the text-align center expected from the letHeadStyle test style
 			Assert.That(Regex.Match(styleSheet.ToString(), @"\.letHead\s*{\s*-moz-column-count:1;\s*-webkit-column-count:1;\s*column-count:1;\s*clear:both;\s*width:100%;.*text-align:center").Success, Is.True, "GenerateLetterHeaderCss did not generate the expected css rules");
 		}
@@ -149,7 +149,7 @@ namespace SIL.FieldWorks.XWorks
 			PopulateFieldsForTesting(model);
 
 			//SUT
-			var cssResult = CssGenerator.GenerateCssFromConfiguration(model, m_propertyTable);
+			var cssResult = CssGenerator.GenerateCssFromConfiguration(model, Cache, m_styleSheet);
 			// verify that the css result contains a line similar to: .lexentry {clear:both;white-space:pre;}
 			VerifyRegex(cssResult, @"\.lexentry\s*{\s*clear:both;\s*white-space:pre-wrap;",
 							  "Css for root node(lexentry) did not generate 'clear' and 'white-space' rules match");
@@ -192,7 +192,7 @@ namespace SIL.FieldWorks.XWorks
 			PopulateFieldsForTesting(model);
 
 			var cssGenerator = new CssGenerator();
-			cssGenerator.Init(m_propertyTable);
+			cssGenerator.Init(Cache, m_styleSheet);
 			//SUT
 			cssGenerator.AddStyles(NodeList(mainHeadwordNode));
 			cssGenerator.AddStyles(NodeList(subEntryHeadwordNode));
@@ -210,7 +210,7 @@ namespace SIL.FieldWorks.XWorks
 
 			var model = new DictionaryConfigurationModel { Parts = new List<ConfigurableDictionaryNode> { mainEntryNode } };
 			//SUT
-			var cssResult = CssGenerator.GenerateCssFromConfiguration(model, m_propertyTable);
+			var cssResult = CssGenerator.GenerateCssFromConfiguration(model, Cache, m_styleSheet);
 			// verify that the css result contains a line similar to a { text-decoration:none; color:...; }
 			Assert.That(Regex.Match(cssResult, @"\s*a\s*{[^}]*text-decoration:none;").Success, Is.True, "Links should not be underlined by default.");
 			Assert.That(Regex.Match(cssResult, @"\s*a\s*{[^}]*color:(unset|currentColor);").Success, Is.True, "Links should match surrounding text color.");
@@ -224,7 +224,7 @@ namespace SIL.FieldWorks.XWorks
 			PopulateFieldsForTesting(mainEntryNode);
 
 			var cssGenerator = new CssGenerator();
-			cssGenerator.Init(m_propertyTable);
+			cssGenerator.Init(Cache, m_styleSheet);
 			//SUT
 			cssGenerator.AddStyles(NodeList(emptyNode));
 			Assert.That(!cssGenerator.GetStylesString().Contains(".nothing"));
@@ -238,7 +238,7 @@ namespace SIL.FieldWorks.XWorks
 
 			var model = new DictionaryConfigurationModel { Parts = new List<ConfigurableDictionaryNode> { mainEntryNode } };
 			//SUT
-			var cssResult = CssGenerator.GenerateCssFromConfiguration(model, m_propertyTable);
+			var cssResult = CssGenerator.GenerateCssFromConfiguration(model, Cache, m_styleSheet);
 			Assert.That(Regex.Match(cssResult, @"\*\[dir='ltr'\], \*\[dir='rtl'\]\s*{[^}]*unicode-bidi:\s*-moz-isolate;").Success, "Missing -moz-isolate rule");
 			Assert.That(Regex.Match(cssResult, @"\*\[dir='ltr'\], \*\[dir='rtl'\]\s*{[^}]*unicode-bidi:\s*-ms-isolate;").Success, "Missing -ms-isolate rule");
 			Assert.That(Regex.Match(cssResult, @"\*\[dir='ltr'\], \*\[dir='rtl'\]\s*{[^}]*unicode-bidi:\s*isolate;").Success, "Missing isolate rule");
@@ -264,7 +264,7 @@ namespace SIL.FieldWorks.XWorks
 			PopulateFieldsForTesting(mainEntryNode);
 			var model = new DictionaryConfigurationModel { Parts = new List<ConfigurableDictionaryNode> { mainEntryNode } };
 			//SUT
-			var cssResult = CssGenerator.GenerateCssFromConfiguration(model, m_propertyTable);
+			var cssResult = CssGenerator.GenerateCssFromConfiguration(model, Cache, m_styleSheet);
 			// Check result for before and after rules equivalent to .headword span:first-child{content:'Z';} and .headword span:last-child{content:'A'}
 			Assert.That(Regex.Match(cssResult, @"\.mainheadword>\s*span\s*:\s*first-child:before\s*{\s*content\s*:\s*'Z';\s*}").Success, Is.True, "css before rule with Z content not found on headword");
 			Assert.That(Regex.Match(cssResult, @"\.mainheadword>\s*span\s*:\s*last-child:after\s*{\s*content\s*:\s*'A';\s*}").Success, Is.True, "css after rule with A content not found on headword");
@@ -291,7 +291,7 @@ namespace SIL.FieldWorks.XWorks
 			PopulateFieldsForTesting(mainEntryNode);
 			var model = new DictionaryConfigurationModel { Parts = new List<ConfigurableDictionaryNode> { mainEntryNode } };
 			//SUT
-			var cssResult = CssGenerator.GenerateCssFromConfiguration(model, m_propertyTable);
+			var cssResult = CssGenerator.GenerateCssFromConfiguration(model, Cache, m_styleSheet);
 			// Check result for before, between and after rules
 			VerifyRegex(cssResult, @"\.mainheadword>\s*span\s*:\s*first-child:before\s*{\s*content\s*:\s*'\\\s*'beforeText\\'\s*';\s*}",
 							  "css before rule with 'beforeText' content not found on headword");
@@ -337,7 +337,7 @@ namespace SIL.FieldWorks.XWorks
 			PopulateFieldsForTesting(mainEntryNode);
 			var model = new DictionaryConfigurationModel { Parts = new List<ConfigurableDictionaryNode> { mainEntryNode } };
 			var cssGenerator = new CssGenerator();
-			cssGenerator.Init(m_propertyTable);
+			cssGenerator.Init(Cache, m_styleSheet);
 			//SUT
 			cssGenerator.AddStyles(NodeList(mainHeadword));
 			cssGenerator.AddStyles(NodeList(groupingNode));
@@ -375,7 +375,7 @@ namespace SIL.FieldWorks.XWorks
 			PopulateFieldsForTesting(mainEntryNode);
 			var model = new DictionaryConfigurationModel { Parts = new List<ConfigurableDictionaryNode> { mainEntryNode } };
 			//SUT
-			var cssResult = CssGenerator.GenerateCssFromConfiguration(model, m_propertyTable);
+			var cssResult = CssGenerator.GenerateCssFromConfiguration(model, Cache, m_styleSheet);
 			// Check the result for before and after rules for the group
 			Assert.That(Regex.Match(cssResult, @"\.grouping_hwg\s*{\s*display\s*:\s*block;\s*}").Success, Is.True, "paragraph selection did not result in block display for css");
 		}
@@ -401,7 +401,7 @@ namespace SIL.FieldWorks.XWorks
 			PopulateFieldsForTesting(mainEntryNode);
 			var model = new DictionaryConfigurationModel { Parts = new List<ConfigurableDictionaryNode> { mainEntryNode } };
 			//SUT
-			var cssResult = CssGenerator.GenerateCssFromConfiguration(model, m_propertyTable);
+			var cssResult = CssGenerator.GenerateCssFromConfiguration(model, Cache, m_styleSheet);
 			// Check result for between rule equivalent to lexentry> .mainheadword> span.writingsystemprefix + span:not(:last-child):after{content:' ';}
 			VerifyRegex(cssResult, @".*\.mainheadword>\s*span\.writingsystemprefix\s*\~\s*span\.writingsystemprefix:before{.*content:' ';.*}",
 				"Between selector not generated.");
@@ -440,7 +440,7 @@ namespace SIL.FieldWorks.XWorks
 			PopulateFieldsForTesting(mainEntryNode);
 			//SUT
 			var cssGenerator = new CssGenerator();
-			cssGenerator.Init(m_propertyTable);
+			cssGenerator.Init(Cache, m_styleSheet);
 			cssGenerator.AddStyles(NodeList(mainEntryHeadword));
 			cssGenerator.AddStyles(NodeList(headwordNode));
 			var cssResult = cssGenerator.GetStylesString();
@@ -473,7 +473,7 @@ namespace SIL.FieldWorks.XWorks
 			{
 				var model = new DictionaryConfigurationModel { Parts = new List<ConfigurableDictionaryNode> { mainEntryNode } };
 				//SUT
-				var cssResult = CssGenerator.GenerateCssFromConfiguration(model, m_propertyTable);
+				var cssResult = CssGenerator.GenerateCssFromConfiguration(model, Cache, m_styleSheet);
 				// Check result for before and after rules equivalent to .headword span:first-child{content:'Z';font-size:10pt;color:#00F;}
 				// and .headword span:last-child{content:'A';font-size:10pt;color:#00F;}
 				Assert.That(Regex.Match(cssResult,
@@ -504,7 +504,7 @@ namespace SIL.FieldWorks.XWorks
 			{
 				var model = new DictionaryConfigurationModel { Parts = new List<ConfigurableDictionaryNode> { mainEntryNode } };
 				//SUT
-				var cssResult = CssGenerator.GenerateCssFromConfiguration(model, m_propertyTable);
+				var cssResult = CssGenerator.GenerateCssFromConfiguration(model, Cache, m_styleSheet);
 				Assert.That(cssResult, Contains.Substring(".senses:after"));
 				Assert.That(cssResult, Does.Not.Contain(".senses .sense:after"));
 				Assert.That(cssResult, Does.Not.Contain(".senses .sense:last-child:after"));
@@ -546,7 +546,7 @@ namespace SIL.FieldWorks.XWorks
 			PopulateFieldsForTesting(mainEntryNode);
 			var model = new DictionaryConfigurationModel { Parts = new List<ConfigurableDictionaryNode> { mainEntryNode } };
 			//SUT
-			var cssResult = CssGenerator.GenerateCssFromConfiguration(model, m_propertyTable);
+			var cssResult = CssGenerator.GenerateCssFromConfiguration(model, Cache, m_styleSheet);
 			VerifyRegex(cssResult, @".definitionorgloss> span:first-child:before{.*content:'<';.*}", "Before not generated.");
 			VerifyRegex(cssResult, @".definitionorgloss> span\+span\[lang\=\'en\']:before{.*content:',';.*}", "Between not generated.");
 			VerifyRegex(cssResult, @".definitionorgloss> span:last-child:after{.*content:'>';.*}", "After not generated.");
@@ -557,7 +557,7 @@ namespace SIL.FieldWorks.XWorks
 		{
 			GenerateStyle("Dictionary-Vernacular");
 			//SUT
-			var styleDeclaration = CssGenerator.GenerateCssStyleFromLcmStyleSheet("Dictionary-Vernacular", CssGenerator.DefaultStyle, m_propertyTable);
+			var styleDeclaration = CssGenerator.GenerateCssStyleFromLcmStyleSheet("Dictionary-Vernacular", CssGenerator.DefaultStyle, Cache, m_styleSheet);
 			VerifyFontInfoInCss(FontColor, FontBGColor, FontName, FontBold, FontItalic, FontSize, styleDeclaration.ToString());
 		}
 
@@ -566,7 +566,7 @@ namespace SIL.FieldWorks.XWorks
 		{
 			GenerateParagraphStyle("Dictionary-Paragraph");
 			//SUT
-			var styleDeclaration = CssGenerator.GenerateCssStyleFromLcmStyleSheet("Dictionary-Paragraph", CssGenerator.DefaultStyle, m_propertyTable);
+			var styleDeclaration = CssGenerator.GenerateCssStyleFromLcmStyleSheet("Dictionary-Paragraph", CssGenerator.DefaultStyle, Cache, m_styleSheet);
 			//border leading omitted from paragraph style definition which should result in 0pt left width
 			VerifyParagraphBorderInCss(BorderColor, 0, BorderTrailing, BorderBottom, BorderTop, styleDeclaration.ToString());
 		}
@@ -619,7 +619,7 @@ namespace SIL.FieldWorks.XWorks
 			PopulateFieldsForTesting(mainEntryNode);
 			var model = new DictionaryConfigurationModel { Parts = new List<ConfigurableDictionaryNode> { mainEntryNode } };
 			//SUT
-			var cssResult = CssGenerator.GenerateCssFromConfiguration(model, m_propertyTable);
+			var cssResult = CssGenerator.GenerateCssFromConfiguration(model, Cache, m_styleSheet);
 			VerifyRegex(cssResult, @"\s*\.anthronote:before{.*font-size:12pt;.*color:#F00;.*content:'\\25A0';.*}",
 				"AnthroNote content not generated.");
 			VerifyRegex(cssResult, @"\s*\.anthronote>.*span.writingsystemprefix.~.span.writingsystemprefix:before",
@@ -656,7 +656,7 @@ namespace SIL.FieldWorks.XWorks
 			var model = new DictionaryConfigurationModel { Parts = new List<ConfigurableDictionaryNode> { entry } };
 			PopulateFieldsForTesting(model);
 			// SUT
-			var cssResult = CssGenerator.GenerateCssFromConfiguration(model, m_propertyTable);
+			var cssResult = CssGenerator.GenerateCssFromConfiguration(model, Cache, m_styleSheet);
 			const string regExPected = @"\s*.senses\s>\s.sensecontent:before.*{.*content:'@';.*font-size:14pt;.*color:Green;.*}";
 			VerifyRegex(cssResult, regExPected, "Custom bullet content not generated.");
 		}
@@ -666,7 +666,7 @@ namespace SIL.FieldWorks.XWorks
 		{
 			GenerateParagraphStyle("Dictionary-Paragraph-Padding");
 			//SUT
-			var styleDeclaration = CssGenerator.GenerateCssStyleFromLcmStyleSheet("Dictionary-Paragraph-Padding", CssGenerator.DefaultStyle, null, m_propertyTable);
+			var styleDeclaration = CssGenerator.GenerateCssStyleFromLcmStyleSheet("Dictionary-Paragraph-Padding", CssGenerator.DefaultStyle, null, Cache, m_styleSheet);
 			// Indent values are converted into pt values on export
 			Assert.That(styleDeclaration.ToString(), Contains.Substring("margin-left:" + LeadingIndent / 1000 + "pt"));
 			Assert.That(styleDeclaration.ToString(), Contains.Substring("padding-right:" + TrailingIndent / 1000 + "pt"));
@@ -698,7 +698,7 @@ namespace SIL.FieldWorks.XWorks
 			};
 			PopulateFieldsForTesting(entry);
 			//SUT
-			var styleDeclaration = CssGenerator.GenerateCssStyleFromLcmStyleSheet("ParagraphMarginAbsoluteParentOverrideChild", CssGenerator.DefaultStyle, senses, m_propertyTable);
+			var styleDeclaration = CssGenerator.GenerateCssStyleFromLcmStyleSheet("ParagraphMarginAbsoluteParentOverrideChild", CssGenerator.DefaultStyle, senses, Cache, m_styleSheet);
 			// Indent values are converted into pt values on export
 			// LeadingIndent is the value generated for the parent (24).
 			// In order for the child to have a correct indent (15) it must overcome the larger indent of the parent by a negative amount
@@ -730,7 +730,7 @@ namespace SIL.FieldWorks.XWorks
 			};
 			PopulateFieldsForTesting(entry);
 			//SUT
-			var styleDeclaration = CssGenerator.GenerateCssStyleFromLcmStyleSheet("ParagraphMarginAbsoluteParentOverrideChild", CssGenerator.DefaultStyle, senses, m_propertyTable);
+			var styleDeclaration = CssGenerator.GenerateCssStyleFromLcmStyleSheet("ParagraphMarginAbsoluteParentOverrideChild", CssGenerator.DefaultStyle, senses, Cache, m_styleSheet);
 			// Indent values are converted into pt values on export
 			Assert.That(styleDeclaration.ToString(), Contains.Substring("margin-left:" + 0 + "pt"));
 			Assert.That(styleDeclaration.ToString(), Contains.Substring("padding-right:" + TrailingIndent / 1000 + "pt"));
@@ -773,11 +773,11 @@ namespace SIL.FieldWorks.XWorks
 			PopulateFieldsForTesting(entry);
 			// In order to generate the correct indentation at each level we should see 5pt margin for each style
 			//SUT
-			var gpDeclaration = CssGenerator.GenerateCssStyleFromLcmStyleSheet(grandParentStyle.Name, CssGenerator.DefaultStyle, entry, m_propertyTable);
+			var gpDeclaration = CssGenerator.GenerateCssStyleFromLcmStyleSheet(grandParentStyle.Name, CssGenerator.DefaultStyle, entry, Cache, m_styleSheet);
 			Assert.That(gpDeclaration.ToString(), Contains.Substring("margin-left:5pt"), "Grandparent margin incorrectly generated");
-			var parentDeclaration = CssGenerator.GenerateCssStyleFromLcmStyleSheet(parentStyle.Name, CssGenerator.DefaultStyle, senses, m_propertyTable);
+			var parentDeclaration = CssGenerator.GenerateCssStyleFromLcmStyleSheet(parentStyle.Name, CssGenerator.DefaultStyle, senses, Cache, m_styleSheet);
 			Assert.That(parentDeclaration.ToString(), Contains.Substring("margin-left:7pt"), "Parent margin incorrectly generated");
-			var childDeclaration = CssGenerator.GenerateCssStyleFromLcmStyleSheet(childStyle.Name, CssGenerator.DefaultStyle, subSenses, m_propertyTable);
+			var childDeclaration = CssGenerator.GenerateCssStyleFromLcmStyleSheet(childStyle.Name, CssGenerator.DefaultStyle, subSenses, Cache, m_styleSheet);
 			Assert.That(childDeclaration.ToString(), Contains.Substring("margin-left:8pt"), "Child margin incorrectly generated");
 		}
 
@@ -814,7 +814,7 @@ namespace SIL.FieldWorks.XWorks
 			// In order to generate the correct indentation at each level we should see 5pt margin for each style
 			//SUT
 			var cssGenerator = new CssGenerator();
-			cssGenerator.Init(m_propertyTable);
+			cssGenerator.Init(Cache, m_styleSheet);
 			cssGenerator.AddStyles(NodeList(entry));
 			var senseClassName = cssGenerator.AddStyles(NodeList(senses));
 			var subsenseClassName = cssGenerator.AddStyles(NodeList(subSenses));
@@ -835,7 +835,7 @@ namespace SIL.FieldWorks.XWorks
 			var testStyle = GenerateParagraphStyle("Dictionary-Paragraph-Padding-Hanging");
 			testStyle.SetExplicitParaIntProp((int)FwTextPropType.ktptFirstIndent, 0, hangingIndent);
 			//SUT
-			var styleDeclaration = CssGenerator.GenerateCssStyleFromLcmStyleSheet("Dictionary-Paragraph-Padding-Hanging", CssGenerator.DefaultStyle, m_propertyTable);
+			var styleDeclaration = CssGenerator.GenerateCssStyleFromLcmStyleSheet("Dictionary-Paragraph-Padding-Hanging", CssGenerator.DefaultStyle, Cache, m_styleSheet);
 			// Indent values are converted into pt values on export
 			Assert.That(styleDeclaration.ToString(), Contains.Substring("margin-left:" + (LeadingIndent - hangingIndent) / 1000 + "pt"));
 			Assert.That(styleDeclaration.ToString(), Contains.Substring("text-indent:" + hangingIndent / 1000 + "pt"));
@@ -868,8 +868,8 @@ namespace SIL.FieldWorks.XWorks
 			parentStyle.SetExplicitParaIntProp((int)FwTextPropType.ktptFirstIndent, 0, parentHangingIndent);
 			childStyle.SetExplicitParaIntProp((int)FwTextPropType.ktptFirstIndent, 0, childHangingIndent);
 			//SUT
-			var parentDeclaration = CssGenerator.GenerateCssStyleFromLcmStyleSheet(parentStyle.Name, CssGenerator.DefaultStyle, entry, m_propertyTable);
-			var childDeclaration = CssGenerator.GenerateCssStyleFromLcmStyleSheet(childStyleName, CssGenerator.DefaultStyle, senses, m_propertyTable);
+			var parentDeclaration = CssGenerator.GenerateCssStyleFromLcmStyleSheet(parentStyle.Name, CssGenerator.DefaultStyle, entry, Cache, m_styleSheet);
+			var childDeclaration = CssGenerator.GenerateCssStyleFromLcmStyleSheet(childStyleName, CssGenerator.DefaultStyle, senses, Cache, m_styleSheet);
 			// Indent values are converted into pt values on export
 			Assert.That(parentDeclaration.ToString(), Contains.Substring("margin-left:" + (LeadingIndent - parentHangingIndent) / 1000 + "pt"));
 			Assert.That(parentDeclaration.ToString(), Contains.Substring("text-indent:" + parentHangingIndent / 1000 + "pt"));
@@ -919,7 +919,7 @@ namespace SIL.FieldWorks.XWorks
 			childStyle.SetExplicitParaIntProp((int)FwTextPropType.ktptFirstIndent, 0, childHangingIndent);
 			grandChildStyle.SetExplicitParaIntProp((int)FwTextPropType.ktptFirstIndent, 0, grandChildHangingIndent);
 
-			var grandChildDeclaration = CssGenerator.GenerateCssStyleFromLcmStyleSheet(grandChildStyleName, CssGenerator.DefaultStyle, examples, m_propertyTable, true);
+			var grandChildDeclaration = CssGenerator.GenerateCssStyleFromLcmStyleSheet(grandChildStyleName, CssGenerator.DefaultStyle, examples, Cache, m_styleSheet, true);
 
 			Assert.That(grandChildDeclaration.Count, Is.EqualTo(2));
 			// Indent values are converted into pt values on export
@@ -990,11 +990,11 @@ namespace SIL.FieldWorks.XWorks
 			childStyle.SetExplicitParaIntProp((int)FwTextPropType.ktptKeepTogether, 0, 1);
 			grandChildStyle.SetExplicitParaIntProp((int)FwTextPropType.ktptKeepWithNext, 0, 1);
 
-			var grandChildDeclaration = CssGenerator.GenerateCssStyleFromLcmStyleSheet(grandChildStyleName, CssGenerator.DefaultStyle, examples, m_propertyTable, true);
+			var grandChildDeclaration = CssGenerator.GenerateCssStyleFromLcmStyleSheet(grandChildStyleName, CssGenerator.DefaultStyle, examples, Cache, m_styleSheet, true);
 			Assert.That(grandChildDeclaration[0].ToString(), Contains.Substring("page-break-inside:initial"));
-			var childDeclaration = CssGenerator.GenerateCssStyleFromLcmStyleSheet(childStyleName, CssGenerator.DefaultStyle, examples, m_propertyTable, true);
+			var childDeclaration = CssGenerator.GenerateCssStyleFromLcmStyleSheet(childStyleName, CssGenerator.DefaultStyle, examples, Cache, m_styleSheet, true);
 			Assert.That(childDeclaration[0].ToString(), Contains.Substring("page-break-inside:avoid"));
-			var parentDeclaration = CssGenerator.GenerateCssStyleFromLcmStyleSheet(parentStyle.Name, CssGenerator.DefaultStyle, examples, m_propertyTable, true);
+			var parentDeclaration = CssGenerator.GenerateCssStyleFromLcmStyleSheet(parentStyle.Name, CssGenerator.DefaultStyle, examples, Cache, m_styleSheet, true);
 			Assert.That(parentDeclaration[0].ToString(), Contains.Substring("page-break-inside:initial"));
 		}
 
@@ -1027,7 +1027,7 @@ namespace SIL.FieldWorks.XWorks
 			};
 			PopulateFieldsForTesting(entry);
 			//SUT
-			var childDeclaration = CssGenerator.GenerateCssStyleFromLcmStyleSheet(childStyle.Name, CssGenerator.DefaultStyle, headword, m_propertyTable);
+			var childDeclaration = CssGenerator.GenerateCssStyleFromLcmStyleSheet(childStyle.Name, CssGenerator.DefaultStyle, headword, Cache, m_styleSheet);
 			Assert.That(childDeclaration.ToString(), Does.Not.Contain("margin-left"));
 		}
 
@@ -1038,7 +1038,7 @@ namespace SIL.FieldWorks.XWorks
 			var testStyle = GenerateEmptyParagraphStyle("Dictionary-Paragraph-Hanging-No-Padding");
 			testStyle.SetExplicitParaIntProp((int)FwTextPropType.ktptFirstIndent, 0, hangingIndent);
 			//SUT
-			var styleDeclaration = CssGenerator.GenerateCssStyleFromLcmStyleSheet("Dictionary-Paragraph-Hanging-No-Padding", CssGenerator.DefaultStyle, m_propertyTable);
+			var styleDeclaration = CssGenerator.GenerateCssStyleFromLcmStyleSheet("Dictionary-Paragraph-Hanging-No-Padding", CssGenerator.DefaultStyle, Cache, m_styleSheet);
 			// Indent values are converted into pt values on export
 			Assert.That(styleDeclaration.ToString(), Contains.Substring("margin-left:" + -hangingIndent / 1000 + "pt"));
 			Assert.That(styleDeclaration.ToString(), Contains.Substring("text-indent:" + hangingIndent / 1000 + "pt"));
@@ -1049,7 +1049,7 @@ namespace SIL.FieldWorks.XWorks
 		{
 			GenerateParagraphStyle("Dictionary-Paragraph-Justify");
 			//SUT
-			var styleDeclaration = CssGenerator.GenerateCssStyleFromLcmStyleSheet("Dictionary-Paragraph-Justify", CssGenerator.DefaultStyle, m_propertyTable);
+			var styleDeclaration = CssGenerator.GenerateCssStyleFromLcmStyleSheet("Dictionary-Paragraph-Justify", CssGenerator.DefaultStyle, Cache, m_styleSheet);
 			Assert.That(styleDeclaration.ToString(), Contains.Substring("align:" + ParagraphAlignment.AsCssString()));
 		}
 
@@ -1058,7 +1058,7 @@ namespace SIL.FieldWorks.XWorks
 		{
 			GenerateParagraphStyle("Dictionary-Paragraph-RelativeLine");
 			//SUT
-			var styleDeclaration = CssGenerator.GenerateCssStyleFromLcmStyleSheet("Dictionary-Paragraph-RelativeLine", CssGenerator.DefaultStyle, m_propertyTable);
+			var styleDeclaration = CssGenerator.GenerateCssStyleFromLcmStyleSheet("Dictionary-Paragraph-RelativeLine", CssGenerator.DefaultStyle, Cache, m_styleSheet);
 			Assert.That(styleDeclaration.ToString(), Contains.Substring("line-height:" + CssDoubleSpace + ";"));
 		}
 
@@ -1068,7 +1068,7 @@ namespace SIL.FieldWorks.XWorks
 			var style = GenerateParagraphStyle("Dictionary-Paragraph-Absolute");
 			style.SetExplicitParaIntProp((int)FwTextPropType.ktptLineHeight, (int)FwTextPropVar.ktpvMilliPoint, 9 * 1000);
 			//SUT
-			var styleDeclaration = CssGenerator.GenerateCssStyleFromLcmStyleSheet("Dictionary-Paragraph-Absolute", CssGenerator.DefaultStyle, m_propertyTable);
+			var styleDeclaration = CssGenerator.GenerateCssStyleFromLcmStyleSheet("Dictionary-Paragraph-Absolute", CssGenerator.DefaultStyle, Cache, m_styleSheet);
 			Assert.That(styleDeclaration.ToString(), Contains.Substring("line-height:9pt;"));
 		}
 
@@ -1079,7 +1079,7 @@ namespace SIL.FieldWorks.XWorks
 			var style = GenerateParagraphStyle("Dictionary-Paragraph-LineSpacingExactly");
 			style.SetExplicitParaIntProp((int)FwTextPropType.ktptLineHeight, (int)FwTextPropVar.ktpvMilliPoint, exactly);
 			//SUT
-			var styleDeclaration = CssGenerator.GenerateCssStyleFromLcmStyleSheet("Dictionary-Paragraph-LineSpacingExactly", CssGenerator.DefaultStyle, m_propertyTable);
+			var styleDeclaration = CssGenerator.GenerateCssStyleFromLcmStyleSheet("Dictionary-Paragraph-LineSpacingExactly", CssGenerator.DefaultStyle, Cache, m_styleSheet);
 			Assert.That(styleDeclaration.ToString(), Contains.Substring("line-height:12pt;"));
 		}
 
@@ -1090,7 +1090,7 @@ namespace SIL.FieldWorks.XWorks
 			var style = GenerateParagraphStyle("Dictionary-Paragraph-LineSpacingAtleast");
 			style.SetExplicitParaIntProp((int)FwTextPropType.ktptLineHeight, (int)FwTextPropVar.ktpvMilliPoint, atleast);
 			//SUT
-			var styleDeclaration = CssGenerator.GenerateCssStyleFromLcmStyleSheet("Dictionary-Paragraph-LineSpacingAtleast", CssGenerator.DefaultStyle, m_propertyTable);
+			var styleDeclaration = CssGenerator.GenerateCssStyleFromLcmStyleSheet("Dictionary-Paragraph-LineSpacingAtleast", CssGenerator.DefaultStyle, Cache, m_styleSheet);
 			Assert.That(styleDeclaration.ToString(), Contains.Substring("flex-line-height:12pt;"));
 			Assert.That(styleDeclaration.ToString(), Contains.Substring("line-height:12pt;"));
 		}
@@ -1112,7 +1112,7 @@ namespace SIL.FieldWorks.XWorks
 			var model = new DictionaryConfigurationModel();
 			model.Parts = new List<ConfigurableDictionaryNode> { headwordNode };
 			//SUT
-			var cssResult = CssGenerator.GenerateCssFromConfiguration(model, m_propertyTable);
+			var cssResult = CssGenerator.GenerateCssFromConfiguration(model, Cache, m_styleSheet);
 			VerifyFontInfoInCss(FontColor, FontBGColor, FontName, true, true, FontSize, cssResult);
 		}
 
@@ -1137,7 +1137,7 @@ namespace SIL.FieldWorks.XWorks
 			var model = new DictionaryConfigurationModel();
 			model.Parts = new List<ConfigurableDictionaryNode> { headwordNode };
 			//SUT
-			var cssResult = CssGenerator.GenerateCssFromConfiguration(model, m_propertyTable);
+			var cssResult = CssGenerator.GenerateCssFromConfiguration(model, Cache, m_styleSheet);
 			//make sure that fontinfo with the french overrides is present
 			VerifyFontInfoInCss(FontColor, FontBGColor, "french", true, false, FontSize, cssResult);
 			//make sure that the default options are also present
@@ -1162,7 +1162,7 @@ namespace SIL.FieldWorks.XWorks
 			var model = new DictionaryConfigurationModel();
 			model.Parts = new List<ConfigurableDictionaryNode> { minorEntryNode };
 			//SUT
-			var cssResult = CssGenerator.GenerateCssFromConfiguration(model, m_propertyTable);
+			var cssResult = CssGenerator.GenerateCssFromConfiguration(model, Cache, m_styleSheet);
 			Assert.That(cssResult, Contains.Substring(".minor"));
 			VerifyFontInfoInCss(FontColor, FontBGColor, FontName, true, true, FontSize, cssResult);
 			//border leading omitted from paragraph style definition which should result in 0pt left width
@@ -1176,7 +1176,7 @@ namespace SIL.FieldWorks.XWorks
 			string defaultRoot =
 				Path.Combine(Path.Combine(FwDirectoryFinder.DefaultConfigurations, "Dictionary"), "Root" + DictionaryConfigurationModel.FileExtension);
 			var model = new DictionaryConfigurationModel(defaultRoot, Cache);
-			var cssResult = CssGenerator.GenerateCssFromConfiguration(model, m_propertyTable);
+			var cssResult = CssGenerator.GenerateCssFromConfiguration(model, Cache, m_styleSheet);
 			var parser = new Parser();
 			try
 			{
@@ -1237,7 +1237,7 @@ namespace SIL.FieldWorks.XWorks
 			childStyle.SetBasedOnStyle(parentStyle);
 			childStyle.SetExplicitParaIntProp((int)FwTextPropType.ktptBorderColor, 0, (int)ColorUtil.ConvertColorToBGR(Color.HotPink));
 			//SUT - Generate using default font info
-			var cssResult = CssGenerator.GenerateCssStyleFromLcmStyleSheet("Child", CssGenerator.DefaultStyle, m_propertyTable);
+			var cssResult = CssGenerator.GenerateCssStyleFromLcmStyleSheet("Child", CssGenerator.DefaultStyle, Cache, m_styleSheet);
 			// The css should have the overridden border color, but report all other values as the parent style
 			//border leading omitted from paragraph style definition which should result in 0pt left width
 			VerifyParagraphBorderInCss(Color.HotPink, 0, BorderTrailing, BorderBottom, BorderTop, cssResult.ToString());
@@ -1247,7 +1247,7 @@ namespace SIL.FieldWorks.XWorks
 		public void GenerateCssForStyleName_CharStyleUnsetValuesAreNotExported()
 		{
 			GenerateEmptyStyle("EmptyChar");
-			var cssResult = CssGenerator.GenerateCssStyleFromLcmStyleSheet("EmptyChar", CssGenerator.DefaultStyle, m_propertyTable);
+			var cssResult = CssGenerator.GenerateCssStyleFromLcmStyleSheet("EmptyChar", CssGenerator.DefaultStyle, Cache, m_styleSheet);
 			Assert.That(String.Empty, Is.EqualTo(cssResult.ToString().Trim()));
 		}
 
@@ -1270,7 +1270,7 @@ namespace SIL.FieldWorks.XWorks
 					Parts = new List<ConfigurableDictionaryNode> { testNode }
 				};
 			//SUT
-			var cssResult = CssGenerator.GenerateCssFromConfiguration(model, m_propertyTable);
+			var cssResult = CssGenerator.GenerateCssFromConfiguration(model, Cache, m_styleSheet);
 			//Verify that vernacular was converted into french to match the vernholder node
 			Assert.That(cssResult, Contains.Substring(".vernholder> span[lang='fr']"));
 		}
@@ -1294,7 +1294,7 @@ namespace SIL.FieldWorks.XWorks
 				Parts = new List<ConfigurableDictionaryNode> { testNode }
 			};
 			//SUT
-			var cssResult = CssGenerator.GenerateCssFromConfiguration(model, m_propertyTable);
+			var cssResult = CssGenerator.GenerateCssFromConfiguration(model, Cache, m_styleSheet);
 			//Verify that analysis was converted into english to match the analyholder node
 			Assert.That(cssResult, Contains.Substring(".analyholder> span[lang='en']"));
 		}
@@ -1330,7 +1330,7 @@ namespace SIL.FieldWorks.XWorks
 			var wsFr = Cache.WritingSystemFactory.GetWsFromStr("fr");
 			entry.CitationForm.set_String(wsFr, TsStringUtils.MakeString("homme", wsFr));
 			//SUT
-			var cssResult = CssGenerator.GenerateCssFromConfiguration(model, m_propertyTable);
+			var cssResult = CssGenerator.GenerateCssFromConfiguration(model, Cache, m_styleSheet);
 			Assert.That(cssResult, Does.Not.Contain(".lexentry"));
 			Assert.That(cssResult, Contains.Substring(".bolo"));
 
@@ -1376,7 +1376,7 @@ namespace SIL.FieldWorks.XWorks
 			var wsFr = Cache.WritingSystemFactory.GetWsFromStr("fr");
 			entry.CitationForm.set_String(wsFr, TsStringUtils.MakeString("HeadWordTest", wsFr));
 			//SUT
-			var cssResult = CssGenerator.GenerateCssFromConfiguration(model, m_propertyTable);
+			var cssResult = CssGenerator.GenerateCssFromConfiguration(model, Cache, m_styleSheet);
 			Assert.That(cssResult, Does.Not.Contain(".headword"));
 			Assert.That(cssResult, Contains.Substring(".tailwind"));
 
@@ -1418,7 +1418,7 @@ namespace SIL.FieldWorks.XWorks
 			var wsEn = Cache.WritingSystemFactory.GetWsFromStr("en");
 			sense.Gloss.set_String(wsEn, TsStringUtils.MakeString("gloss", wsEn));
 			//SUT
-			var cssResult = CssGenerator.GenerateCssFromConfiguration(model, m_propertyTable);
+			var cssResult = CssGenerator.GenerateCssFromConfiguration(model, Cache, m_styleSheet);
 			Assert.That(cssResult, Contains.Substring(".gloss"));
 
 			var result = ConfiguredLcmGenerator.GenerateContentForEntry(entry, testEntryNode, null, DefaultSettings).ToString();
@@ -1446,7 +1446,7 @@ namespace SIL.FieldWorks.XWorks
 			var model = new DictionaryConfigurationModel();
 			model.Parts = new List<ConfigurableDictionaryNode> { headwordNode };
 			//SUT
-			var cssResult = CssGenerator.GenerateCssFromConfiguration(model, m_propertyTable);
+			var cssResult = CssGenerator.GenerateCssFromConfiguration(model, Cache, m_styleSheet);
 			//make sure that fontinfo with the subscript overrides made it into css
 			VerifyExtraFontInfoInCss(0, FwSuperscriptVal.kssvSub, FwUnderlineType.kuntNone, Color.Black, cssResult);
 			Assert.That(Regex.Match(cssResult, @".*\.sil*\.fieldworks.xworks.testrootclass>\s*span\[lang='fr'\]\{.*position\:relative;\s*top\:0.3em.*", RegexOptions.Singleline).Success, Is.True, "Subscript's position not generated properly");
@@ -1472,7 +1472,7 @@ namespace SIL.FieldWorks.XWorks
 			var model = new DictionaryConfigurationModel();
 			model.Parts = new List<ConfigurableDictionaryNode> { headwordNode };
 			//SUT
-			var cssResult = CssGenerator.GenerateCssFromConfiguration(model, m_propertyTable);
+			var cssResult = CssGenerator.GenerateCssFromConfiguration(model, Cache, m_styleSheet);
 			//make sure that fontinfo with the superscript overrides made it into css
 			VerifyExtraFontInfoInCss(0, FwSuperscriptVal.kssvSuper, FwUnderlineType.kuntNone, Color.Black, cssResult);
 			Assert.That(Regex.Match(cssResult, @".*\.sil*\.fieldworks.xworks.testrootclass>\s*span\[lang='fr']\{.*position\:relative;\s*top\:-0.6em.*", RegexOptions.Singleline).Success, Is.True, "Superscript's position not generated properly");
@@ -1499,7 +1499,7 @@ namespace SIL.FieldWorks.XWorks
 			var model = new DictionaryConfigurationModel();
 			model.Parts = new List<ConfigurableDictionaryNode> { headwordNode };
 			//SUT
-			var cssResult = CssGenerator.GenerateCssFromConfiguration(model, m_propertyTable);
+			var cssResult = CssGenerator.GenerateCssFromConfiguration(model, Cache, m_styleSheet);
 			//make sure that fontinfo with the underline overrides made it into css
 			VerifyExtraFontInfoInCss(0, FwSuperscriptVal.kssvOff, FwUnderlineType.kuntSingle, Color.HotPink, cssResult);
 		}
@@ -1525,7 +1525,7 @@ namespace SIL.FieldWorks.XWorks
 			var model = new DictionaryConfigurationModel();
 			model.Parts = new List<ConfigurableDictionaryNode> { headwordNode };
 			//SUT
-			var cssResult = CssGenerator.GenerateCssFromConfiguration(model, m_propertyTable);
+			var cssResult = CssGenerator.GenerateCssFromConfiguration(model, Cache, m_styleSheet);
 			//make sure that fontinfo with the underline overrides made it into css
 			VerifyExtraFontInfoInCss(0, FwSuperscriptVal.kssvOff, FwUnderlineType.kuntDouble, Color.Khaki, cssResult);
 		}
@@ -1551,7 +1551,7 @@ namespace SIL.FieldWorks.XWorks
 			var model = new DictionaryConfigurationModel();
 			model.Parts = new List<ConfigurableDictionaryNode> { headwordNode };
 			//SUT
-			var cssResult = CssGenerator.GenerateCssFromConfiguration(model, m_propertyTable);
+			var cssResult = CssGenerator.GenerateCssFromConfiguration(model, Cache, m_styleSheet);
 			//make sure that fontinfo with the underline overrides made it into css
 			VerifyExtraFontInfoInCss(0, FwSuperscriptVal.kssvOff, FwUnderlineType.kuntDashed, Color.Black, cssResult);
 		}
@@ -1577,7 +1577,7 @@ namespace SIL.FieldWorks.XWorks
 			var model = new DictionaryConfigurationModel();
 			model.Parts = new List<ConfigurableDictionaryNode> { headwordNode };
 			//SUT
-			var cssResult = CssGenerator.GenerateCssFromConfiguration(model, m_propertyTable);
+			var cssResult = CssGenerator.GenerateCssFromConfiguration(model, Cache, m_styleSheet);
 			//make sure that fontinfo with the underline overrides made it into css
 			VerifyExtraFontInfoInCss(0, FwSuperscriptVal.kssvOff, FwUnderlineType.kuntStrikethrough, Color.Black, cssResult);
 		}
@@ -1603,7 +1603,7 @@ namespace SIL.FieldWorks.XWorks
 			var model = new DictionaryConfigurationModel();
 			model.Parts = new List<ConfigurableDictionaryNode> { headwordNode };
 			//SUT
-			var cssResult = CssGenerator.GenerateCssFromConfiguration(model, m_propertyTable);
+			var cssResult = CssGenerator.GenerateCssFromConfiguration(model, Cache, m_styleSheet);
 			//make sure that fontinfo with the underline overrides made it into css
 			VerifyExtraFontInfoInCss(0, FwSuperscriptVal.kssvOff, FwUnderlineType.kuntDotted, Color.Black, cssResult);
 		}
@@ -1627,7 +1627,7 @@ namespace SIL.FieldWorks.XWorks
 
 			var model = new DictionaryConfigurationModel { Parts = new List<ConfigurableDictionaryNode> { headwordNode } };
 			//SUT
-			var cssResult = CssGenerator.GenerateCssFromConfiguration(model, m_propertyTable);
+			var cssResult = CssGenerator.GenerateCssFromConfiguration(model, Cache, m_styleSheet);
 			//make sure that fontinfo with the superscript overrides made it into css
 			VerifyExtraFontInfoInCss(0, FwSuperscriptVal.kssvOff, FwUnderlineType.kuntNone, Color.Black, cssResult);
 		}
@@ -1671,7 +1671,7 @@ namespace SIL.FieldWorks.XWorks
 			var model = new DictionaryConfigurationModel { Parts = new List<ConfigurableDictionaryNode> { entry } };
 			PopulateFieldsForTesting(entry);
 			//SUT
-			var cssResult = CssGenerator.GenerateCssFromConfiguration(model, m_propertyTable);
+			var cssResult = CssGenerator.GenerateCssFromConfiguration(model, Cache, m_styleSheet);
 			Assert.That(cssResult, Contains.Substring(".mlpartofspeech"));
 			Assert.That(cssResult, Contains.Substring(".mlinflectionclass"));
 			Assert.That(cssResult, Contains.Substring(".name"));
@@ -1703,7 +1703,7 @@ namespace SIL.FieldWorks.XWorks
 			var model = new DictionaryConfigurationModel { Parts = new List<ConfigurableDictionaryNode> { entry } };
 			PopulateFieldsForTesting(entry);
 			//SUT
-			var cssResult = CssGenerator.GenerateCssFromConfiguration(model, m_propertyTable);
+			var cssResult = CssGenerator.GenerateCssFromConfiguration(model, Cache, m_styleSheet);
 			VerifyRegex(cssResult, @"\s*\.form", "No form style generated");
 		}
 
@@ -1736,7 +1736,7 @@ namespace SIL.FieldWorks.XWorks
 			var model = new DictionaryConfigurationModel { Parts = new List<ConfigurableDictionaryNode> { entry } };
 			PopulateFieldsForTesting(entry);
 			//SUT
-			var cssResult = CssGenerator.GenerateCssFromConfiguration(model, m_propertyTable);
+			var cssResult = CssGenerator.GenerateCssFromConfiguration(model, Cache, m_styleSheet);
 			VerifyRegex(cssResult, @"\s*\.reverseabbr> span", "No reverse abbreviation span style generated");
 		}
 
@@ -1775,7 +1775,7 @@ namespace SIL.FieldWorks.XWorks
 			var model = new DictionaryConfigurationModel { Parts = new List<ConfigurableDictionaryNode> { entry } };
 			PopulateFieldsForTesting(entry);
 			//SUT
-			var cssResult = CssGenerator.GenerateCssFromConfiguration(model, m_propertyTable);
+			var cssResult = CssGenerator.GenerateCssFromConfiguration(model, Cache, m_styleSheet);
 			VerifyRegex(cssResult, @".name:before{\s*content:'<';\s*}",
 				"Before not generated:");
 			VerifyRegex(cssResult, @".name> .nam \+ .nam:before{\s*content:',';\s*}",
@@ -1822,7 +1822,7 @@ namespace SIL.FieldWorks.XWorks
 			var model = new DictionaryConfigurationModel { Parts = new List<ConfigurableDictionaryNode> { entry } };
 			PopulateFieldsForTesting(entry);
 			//SUT
-			var cssResult = CssGenerator.GenerateCssFromConfiguration(model, m_propertyTable);
+			var cssResult = CssGenerator.GenerateCssFromConfiguration(model, Cache, m_styleSheet);
 			VerifyRegex(cssResult, @"^\s*\.name:before{\s*content:'<';\s*}", "Before not generated:");
 			VerifyRegex(cssResult, @"^\s*.name> .nam \+ .nam:before{\s*content:',';\s*}",
 				"Between not generated:");
@@ -1867,7 +1867,7 @@ namespace SIL.FieldWorks.XWorks
 			var model = new DictionaryConfigurationModel { Parts = new List<ConfigurableDictionaryNode> { entry } };
 			PopulateFieldsForTesting(entry);
 			//SUT
-			var cssResult = CssGenerator.GenerateCssFromConfiguration(model, m_propertyTable);
+			var cssResult = CssGenerator.GenerateCssFromConfiguration(model, Cache, m_styleSheet);
 			VerifyRegex(cssResult, @".variantformentrybackrefs:before{.*content:'\[';.*}",
 				"Before not generated for Variant Entry.");
 			VerifyRegex(cssResult, @".variantformentrybackrefs>\s+.variantformentrybackref\s*\+\s*.variantformentrybackref:before{.*content:'\; ';.*}",
@@ -1921,7 +1921,7 @@ namespace SIL.FieldWorks.XWorks
 			var model = new DictionaryConfigurationModel { Parts = new List<ConfigurableDictionaryNode> { entry } };
 			PopulateFieldsForTesting(entry);
 			//SUT
-			var cssResult = CssGenerator.GenerateCssFromConfiguration(model, m_propertyTable);
+			var cssResult = CssGenerator.GenerateCssFromConfiguration(model, Cache, m_styleSheet);
 			VerifyRegex(cssResult, @".variantformentrybackrefs_inflectional-variants:before{.*content:'\[';.*}",
 				"Before not generated for Variant Entry.");
 			VerifyRegex(cssResult, @"^\.variantformentrybackrefs_inflectional-variants>\s+\.variantformentrybackref_inflectional-variants\s*\+\s*\.variantformentrybackref_inflectional-variants:before{.*content:'\; ';.*}",
@@ -1976,9 +1976,9 @@ namespace SIL.FieldWorks.XWorks
 			model.Parts = new List<ConfigurableDictionaryNode> { entry };
 			PopulateFieldsForTesting(entry);
 			var cssGenerator = new CssGenerator();
-			cssGenerator.Init(m_propertyTable);
+			cssGenerator.Init(Cache, m_styleSheet);
 			//SUT
-			cssGenerator.AddGlobalStyles(model, m_propertyTable);
+			cssGenerator.AddGlobalStyles(model);
 			cssGenerator.AddStyles(NodeList(headwordMain));
 			cssGenerator.AddStyles(NodeList(form));
 			var cssResult = cssGenerator.GetStylesString();
@@ -2012,7 +2012,7 @@ namespace SIL.FieldWorks.XWorks
 			model.Parts = new List<ConfigurableDictionaryNode> { entry };
 			PopulateFieldsForTesting(entry);
 			//SUT
-			var cssResult = CssGenerator.GenerateCssFromConfiguration(model, m_propertyTable);
+			var cssResult = CssGenerator.GenerateCssFromConfiguration(model, Cache, m_styleSheet);
 			Assert.That(cssResult, Contains.Substring(".headword")); // Make sure that the headword style was generated
 			Assert.That(Regex.Match(cssResult, @"\.complexforms\s*\.complexform{.*display\s*:\s*block;.*}", RegexOptions.Singleline).Success, Is.True);
 		}
@@ -2049,8 +2049,8 @@ namespace SIL.FieldWorks.XWorks
 			model.Parts = new List<ConfigurableDictionaryNode> { entry };
 			PopulateFieldsForTesting(entry);
 			var cssGenerator = new CssGenerator();
-			cssGenerator.Init(m_propertyTable);
-			cssGenerator.AddGlobalStyles(model, m_propertyTable);
+			cssGenerator.Init(Cache, m_styleSheet);
+			cssGenerator.AddGlobalStyles(model);
 			//SUT
 			cssGenerator.AddStyles(NodeList(senses));
 			cssGenerator.AddStyles(NodeList(gramInfo));
@@ -2094,8 +2094,8 @@ namespace SIL.FieldWorks.XWorks
 			model.Parts = new List<ConfigurableDictionaryNode> { entry };
 			PopulateFieldsForTesting(entry);
 			var cssGenerator = new CssGenerator();
-			cssGenerator.Init(m_propertyTable);
-			cssGenerator.AddGlobalStyles(model, m_propertyTable);
+			cssGenerator.Init(Cache, m_styleSheet);
+			cssGenerator.AddGlobalStyles(model);
 
 			//SUT
 			cssGenerator.AddStyles(NodeList(senses));
@@ -2141,7 +2141,7 @@ namespace SIL.FieldWorks.XWorks
 			model.Parts = new List<ConfigurableDictionaryNode> { entry };
 			PopulateFieldsForTesting(entry);
 			//SUT
-			var cssResult = CssGenerator.GenerateCssFromConfiguration(model, m_propertyTable);
+			var cssResult = CssGenerator.GenerateCssFromConfiguration(model, Cache, m_styleSheet);
 			VerifyRegex(cssResult, @"^\s*\.senses>\s*span\.sensecontent \+\s*span\:before\{\s*content\:\'\*\'\;", "Between Material for Senses not placed correctly");
 		}
 
@@ -2167,7 +2167,7 @@ namespace SIL.FieldWorks.XWorks
 			model.Parts = new List<ConfigurableDictionaryNode> { entry };
 			PopulateFieldsForTesting(entry);
 			// SUT
-			var cssResult = CssGenerator.GenerateCssFromConfiguration(model, m_propertyTable);
+			var cssResult = CssGenerator.GenerateCssFromConfiguration(model, Cache, m_styleSheet);
 			// Not using regex to avoid figuring out all the escapes necessary
 			Assert.That(cssResult, Contains.Substring(".lexemeformoa> span[lang='en-Zxxx-x-audio']{"));
 			VerifyRegex(cssResult, @"a.en-Zxxx-x-audio{.*text-decoration:none;.*}", "Audio not generated.");
@@ -2194,7 +2194,7 @@ namespace SIL.FieldWorks.XWorks
 			var model = new DictionaryConfigurationModel { Parts = new List<ConfigurableDictionaryNode> { entry } };
 			PopulateFieldsForTesting(model);
 			//SUT
-			var cssResult = CssGenerator.GenerateCssFromConfiguration(model, m_propertyTable);
+			var cssResult = CssGenerator.GenerateCssFromConfiguration(model, Cache, m_styleSheet);
 			VerifyRegex(cssResult, @"^\.gloss", "gloss missing");
 			VerifyRegex(cssResult, @"^\s*\.senses\s*>\s*\.sensecontent\s*{\s*display\s*:\s*block;.*}");
 		}
@@ -2226,7 +2226,7 @@ namespace SIL.FieldWorks.XWorks
 			model.Parts = new List<ConfigurableDictionaryNode> { entry };
 			PopulateFieldsForTesting(entry);
 			//SUT
-			var cssResult = CssGenerator.GenerateCssFromConfiguration(model, m_propertyTable);
+			var cssResult = CssGenerator.GenerateCssFromConfiguration(model, Cache, m_styleSheet);
 			Assert.That(Regex.Match(cssResult, @"\.example\s*{.*display\s*:\s*block;.*}", RegexOptions.Singleline).Success, Is.True);
 		}
 
@@ -2257,7 +2257,7 @@ namespace SIL.FieldWorks.XWorks
 			model.Parts = new List<ConfigurableDictionaryNode> { entry };
 			PopulateFieldsForTesting(entry);
 			//SUT
-			var cssResult = CssGenerator.GenerateCssFromConfiguration(model, m_propertyTable);
+			var cssResult = CssGenerator.GenerateCssFromConfiguration(model, Cache, m_styleSheet);
 			Assert.That(Regex.Match(cssResult, @"\.example\s*{.*display\s*:\s*block;.*}", RegexOptions.Singleline).Success, Is.False);
 		}
 
@@ -2283,7 +2283,7 @@ namespace SIL.FieldWorks.XWorks
 			var model = new DictionaryConfigurationModel { Parts = new List<ConfigurableDictionaryNode> { entry } };
 			PopulateFieldsForTesting(model);
 			//SUT
-			var cssResult = CssGenerator.GenerateCssFromConfiguration(model, m_propertyTable);
+			var cssResult = CssGenerator.GenerateCssFromConfiguration(model, Cache, m_styleSheet);
 			VerifyRegex(cssResult, @"^\s*\.senses\s*>\s*\.sensecontent\s*\+\s*\.sensecontent\s*{.*display\s*:\s*block;.*}", "First sense inline style not generated");
 			VerifyRegex(cssResult, @"^\s*\.senses\s*>\s*\.sensecontent\s*>\s*\.sense\s*{.*font-style\s*:\s*italic;.*}", "Style for each sense not generated");
 		}
@@ -2310,7 +2310,7 @@ namespace SIL.FieldWorks.XWorks
 			var model = new DictionaryConfigurationModel { Parts = new List<ConfigurableDictionaryNode> { entry } };
 			PopulateFieldsForTesting(model);
 			//SUT
-			var cssResult = CssGenerator.GenerateCssFromConfiguration(model, m_propertyTable);
+			var cssResult = CssGenerator.GenerateCssFromConfiguration(model, Cache, m_styleSheet);
 			VerifyRegex(cssResult, @"\s*\.senses\s*>\s*\.sensecontent\s*{.*display\s*:\s*block;.*}", "Block display not applied to all senses");
 			VerifyRegex(cssResult, @"\s*\.senses\s*>\s*\.sensecontent\s*>\s*\.sense\s*{.*font-style\s*:\s*italic;.*}", "Font style missing");
 		}
@@ -2335,7 +2335,7 @@ namespace SIL.FieldWorks.XWorks
 			var model = new DictionaryConfigurationModel { Parts = new List<ConfigurableDictionaryNode> { entry } };
 			PopulateFieldsForTesting(entry);
 			// SUT
-			var cssResult = CssGenerator.GenerateCssFromConfiguration(model, m_propertyTable);
+			var cssResult = CssGenerator.GenerateCssFromConfiguration(model, Cache, m_styleSheet);
 			VerifyRegex(cssResult, @"\s*\.senses\s*>\s*\.sensecontent\s*>\s*\.sensenumber", "sense number style selector was not generated.");
 			VerifyFontInfoInCss(FontColor, FontBGColor, FontName, FontBold, FontItalic, FontSize, cssResult);
 		}
@@ -2359,7 +2359,7 @@ namespace SIL.FieldWorks.XWorks
 			var model = new DictionaryConfigurationModel();
 			model.Parts = new List<ConfigurableDictionaryNode> { headwordNode };
 			//SUT
-			var cssResult = CssGenerator.GenerateCssFromConfiguration(model, m_propertyTable);
+			var cssResult = CssGenerator.GenerateCssFromConfiguration(model, Cache, m_styleSheet);
 			//make sure that fontinfo with the underline overrides made it into css
 			VerifyFontInfoInCss(FontColor, FontBGColor, FontName, FontBold, FontItalic, FontSize, cssResult, "\"smcp\" 1,\"ss11\" 2");
 		}
@@ -2382,7 +2382,7 @@ namespace SIL.FieldWorks.XWorks
 
 			var model = new DictionaryConfigurationModel();
 			model.Parts = new List<ConfigurableDictionaryNode> { headwordNode };
-			var cssResult = CssGenerator.GenerateCssFromConfiguration(model, m_propertyTable);
+			var cssResult = CssGenerator.GenerateCssFromConfiguration(model, Cache, m_styleSheet);
 
 			Assert.That(cssResult, Does.Not.Contain("font-feature-settings:"));
 		}
@@ -2406,7 +2406,7 @@ namespace SIL.FieldWorks.XWorks
 			var model = new DictionaryConfigurationModel();
 			model.Parts = new List<ConfigurableDictionaryNode> { headwordNode };
 
-			var cssResult = CssGenerator.GenerateCssFromConfiguration(model, m_propertyTable);
+			var cssResult = CssGenerator.GenerateCssFromConfiguration(model, Cache, m_styleSheet);
 
 			Assert.That(cssResult,
 				Does.Contain("font-feature-settings:\"!abc\" 2,\"a\\\"b\\\\\" 1"));
@@ -2431,7 +2431,7 @@ namespace SIL.FieldWorks.XWorks
 				};
 
 				var model = new DictionaryConfigurationModel { Parts = new List<ConfigurableDictionaryNode> { headwordNode } };
-				var cssResult = CssGenerator.GenerateCssFromConfiguration(model, m_propertyTable);
+				var cssResult = CssGenerator.GenerateCssFromConfiguration(model, Cache, m_styleSheet);
 
 				Assert.That(cssResult, Does.Contain("font-feature-settings:\"smcp\" 1"));
 			}
@@ -2466,7 +2466,7 @@ namespace SIL.FieldWorks.XWorks
 			var model = new DictionaryConfigurationModel { Parts = new List<ConfigurableDictionaryNode> { entry } };
 			PopulateFieldsForTesting(entry);
 			// SUT
-			var cssResult = CssGenerator.GenerateCssFromConfiguration(model, m_propertyTable);
+			var cssResult = CssGenerator.GenerateCssFromConfiguration(model, Cache, m_styleSheet);
 			VerifyRegex(cssResult, @"^.gloss\s*{\s*font-family", "Gloss with style was not generated from reversal sense");
 			VerifyRegex(cssResult, @"^\.refdsenses\s*>\s*\.sensecontent\s*>\s*\.sensenumber\s*{.*font-style\s*:\s*italic;.*}", "Sense Number missing");
 		}
@@ -2490,7 +2490,7 @@ namespace SIL.FieldWorks.XWorks
 			model.Parts = new List<ConfigurableDictionaryNode> { entry };
 			PopulateFieldsForTesting(entry);
 			// SUT
-			var cssResult = CssGenerator.GenerateCssFromConfiguration(model, m_propertyTable);
+			var cssResult = CssGenerator.GenerateCssFromConfiguration(model, Cache, m_styleSheet);
 			VerifyRegex(cssResult, @"\s*\.senses\s*>\s*\.sensecontent\s*>\s*\.sensenumber:before{.*content:'\['.*}", "Before content not applied to the sense number selector.");
 			VerifyRegex(cssResult, @"\s*\.senses\s*>\s*\.sensecontent\s*>\s*\.sensenumber:after{.*content:'\]'.*}", "After content not applied to the sense number selector.");
 		}
@@ -2539,7 +2539,7 @@ namespace SIL.FieldWorks.XWorks
 			var model = new DictionaryConfigurationModel { Parts = new List<ConfigurableDictionaryNode> { entry } };
 			PopulateFieldsForTesting(entry);
 			// SUT
-			var cssResult = CssGenerator.GenerateCssFromConfiguration(model, m_propertyTable);
+			var cssResult = CssGenerator.GenerateCssFromConfiguration(model, Cache, m_styleSheet);
 			VerifyRegex(cssResult, @"\s*\.entrytypes:before{\s*content:'b4';\s*}"); // TODO? (Hasso) 2016.10: put on .types .type first-child
 			VerifyRegex(cssResult, @"\s*\.entryrefswiththismainsens\s*\+\s*.entrytypes:before\s*{\s*content:'twixt';\s*}",
 				"Until everything else is restructured under the yet-to-be-added Targets node, Factoring Type.Between goes between typed factions");
@@ -2569,7 +2569,7 @@ namespace SIL.FieldWorks.XWorks
 			model.Parts = new List<ConfigurableDictionaryNode> { entry };
 			PopulateFieldsForTesting(entry);
 			// SUT
-			var cssResult = CssGenerator.GenerateCssFromConfiguration(model, m_propertyTable);
+			var cssResult = CssGenerator.GenerateCssFromConfiguration(model, Cache, m_styleSheet);
 			VerifyRegex(cssResult, @".*\.senses>\s*\.sense\s*\+\s*\.sense:before{.*content:','.*}", "Between selector not generated.");
 		}
 
@@ -2592,7 +2592,7 @@ namespace SIL.FieldWorks.XWorks
 			model.Parts = new List<ConfigurableDictionaryNode> { entry };
 			PopulateFieldsForTesting(entry);
 			// SUT
-			var cssResult = CssGenerator.GenerateCssFromConfiguration(model, m_propertyTable);
+			var cssResult = CssGenerator.GenerateCssFromConfiguration(model, Cache, m_styleSheet);
 			VerifyRegex(cssResult, @".*\.lexemeform>\s*span\.writingsystemprefix\s*\~\s*span\.writingsystemprefix:before{.*content:','.*}",
 				"Between span selector not generated.");
 		}
@@ -2625,7 +2625,7 @@ namespace SIL.FieldWorks.XWorks
 			model.Parts = new List<ConfigurableDictionaryNode> { entry };
 			PopulateFieldsForTesting(entry);
 			// SUT
-			var cssResult = CssGenerator.GenerateCssFromConfiguration(model, m_propertyTable);
+			var cssResult = CssGenerator.GenerateCssFromConfiguration(model, Cache, m_styleSheet);
 			VerifyRegex(cssResult, @".*\.lexemeform>\s*span\+span\[lang\='fr'\]:before{.*content:','.*}",
 							  "Between Multi-WritingSystem without Abbr selector not generated.");
 		}
@@ -2665,7 +2665,7 @@ namespace SIL.FieldWorks.XWorks
 			model.Parts = new List<ConfigurableDictionaryNode> { entry };
 			PopulateFieldsForTesting(entry);
 			// SUT
-			var cssResult = CssGenerator.GenerateCssFromConfiguration(model, m_propertyTable);
+			var cssResult = CssGenerator.GenerateCssFromConfiguration(model, Cache, m_styleSheet);
 			Assert.That(Regex.Match(cssResult, @".*\.lexemeform>\s*span\.writingsystemprefix\s*\~\s*span\.writingsystemprefix:before\s*{.*content:','.*}", RegexOptions.Singleline).Success, Is.True, "Between Multi-WritingSystem with Abbr selector not generated for LexemeForm.");
 			Assert.That(Regex.Match(cssResult, @".*\.headword>\s*span\.writingsystemprefix\s*\~\s*span\.writingsystemprefix:before\s*{.*content:','.*}", RegexOptions.Singleline).Success, Is.True, "Between Multi-WritingSystem with Abbr selector not generated for HeadWord.");
 			Assert.That(Regex.Match(cssResult, @".*\.lexemeform>\s*span\.writingsystemprefix:after\s*{.*content:' '.*}", RegexOptions.Singleline).Success, Is.True, "writingsystemprefix:after not generated for headword.");
@@ -2708,7 +2708,7 @@ namespace SIL.FieldWorks.XWorks
 			PopulateFieldsForTesting(entry);
 			wsOpts.Options[1].IsEnabled = false; // uncheck French ws
 			// SUT
-			var cssResult = CssGenerator.GenerateCssFromConfiguration(model, m_propertyTable);
+			var cssResult = CssGenerator.GenerateCssFromConfiguration(model, Cache, m_styleSheet);
 			Assert.That(Regex.Match(cssResult, @".*\.lexemeform>\s*span\.writingsystemprefix\s*\+\s*span:not\(:last-child\):after\s*{.*content:','.*}", RegexOptions.Singleline).Success, Is.False, "Between Multi-WritingSystem selector should not be generated for LexemeForm (only 1 ws checked).");
 			Assert.That(Regex.Match(cssResult, @".*\.headword>\s*span\.writingsystemprefix\s*\+\s*span:not\(:last-child\):after\s*{.*content:','.*}", RegexOptions.Singleline).Success, Is.False, "Between Multi-WritingSystem selector should not be generated for HeadWord (only 1 ws checked).");
 			Assert.That(Regex.Match(cssResult, @".*\.lexemeform>\s*span\.writingsystemprefix:after\s*{.*content:' '.*}", RegexOptions.Singleline).Success, Is.True, "writingsystemprefix:after not generated for headword.");
@@ -2735,7 +2735,7 @@ namespace SIL.FieldWorks.XWorks
 				model.Parts = new List<ConfigurableDictionaryNode> { entry };
 				PopulateFieldsForTesting(entry);
 				// SUT
-				var cssResult = CssGenerator.GenerateCssFromConfiguration(model, m_propertyTable);
+				var cssResult = CssGenerator.GenerateCssFromConfiguration(model, Cache, m_styleSheet);
 				VerifyRegex(cssResult, @".*\.senses>\s*\.sense\s*\+\s*\.sense:before{.*content:',';.*font-size:10pt;.*color:#00F.*}",
 					"Between selector with format not generated.");
 			}
@@ -2864,7 +2864,7 @@ namespace SIL.FieldWorks.XWorks
 			PopulateFieldsForTesting(config);
 			var alignment = Enum.GetName(typeof(AlignmentType), align)?.ToLower();
 			// SUT
-			var cssWithPictureRules = CssGenerator.GenerateCssFromConfiguration(config, m_propertyTable);
+			var cssWithPictureRules = CssGenerator.GenerateCssFromConfiguration(config, Cache, m_styleSheet);
 			VerifyRegex(cssWithPictureRules, @"^\s*\.picture.*{.*text-align:" + alignment + ".*}", "picture not honoring alignment setting");
 			VerifyRegex(cssWithPictureRules, @"^\s*\.picture.*img.*{.*max-width:" + width +"in;.*}", "css for image did not contain width constraint attribute");
 			VerifyRegex(cssWithPictureRules, @"^\s*\.entry\s*{.*clear:both.*}", "float not cleared at entry");
@@ -2923,7 +2923,7 @@ namespace SIL.FieldWorks.XWorks
 			PopulateFieldsForTesting(config);
 
 			// SUT
-			var cssResult = CssGenerator.GenerateCssFromConfiguration(config, m_propertyTable);
+			var cssResult = CssGenerator.GenerateCssFromConfiguration(config, Cache, m_styleSheet);
 
 			var senseNumberBefore = @"^.captionContent .sensenumbertss:before\{\s*content:'\[';";
 			VerifyRegex(cssResult, senseNumberBefore, "expected Sense Number before rule is generated");
@@ -2982,7 +2982,7 @@ namespace SIL.FieldWorks.XWorks
 			PopulateFieldsForTesting(config);
 
 			// SUT
-			var cssResult = CssGenerator.GenerateCssFromConfiguration(config, m_propertyTable);
+			var cssResult = CssGenerator.GenerateCssFromConfiguration(config, Cache, m_styleSheet);
 
 			var pictureBefore = @".pictures> div:first-child:before\{\s*content:'\[';";
 			VerifyRegex(cssResult, pictureBefore, "expected Picture before rule is generated");
@@ -3056,7 +3056,7 @@ namespace SIL.FieldWorks.XWorks
 			PopulateFieldsForTesting(config);
 
 			// SUT
-			var cssWithPictureRules = CssGenerator.GenerateCssFromConfiguration(config, m_propertyTable);
+			var cssWithPictureRules = CssGenerator.GenerateCssFromConfiguration(config, Cache, m_styleSheet);
 
 			VerifyRegex(cssWithPictureRules, @"^\.captionContent .caption", "css for image did not contain expected rule");
 			VerifyRegex(cssWithPictureRules, @"^\.captionContent .headword", "css for image did not contain expected headword rule");
@@ -3094,7 +3094,7 @@ namespace SIL.FieldWorks.XWorks
 			var wsEn = Cache.WritingSystemFactory.GetWsFromStr("en");
 			sense.Gloss.set_String(wsEn, TsStringUtils.MakeString("gloss", wsEn));
 			//SUT
-			var cssResult = CssGenerator.GenerateCssFromConfiguration(model, m_propertyTable);
+			var cssResult = CssGenerator.GenerateCssFromConfiguration(model, Cache, m_styleSheet);
 			Assert.That(Regex.Replace(cssResult, @"\t|\n|\r", ""), Contains.Substring(".gloss> span.writingsystemprefix" +
 				"{font-family:\'foofoo\',serif;font-size:10pt;font-weight:bold;font-style:italic;color:#00F;"));
 			Assert.That(Regex.Replace(cssResult, @"\t|\n|\r", ""), Contains.Substring(".gloss> span.writingsystemprefix:after{content:' ';}"));
@@ -3139,7 +3139,7 @@ namespace SIL.FieldWorks.XWorks
 			const string englishStyle = "span[lang='en']{font-family:'english',serif;color:#F00;}";
 			const string frenchStyle = "span[lang='fr']{font-family:'french',serif;color:#008000;}";
 			//SUT
-			var cssResult = CssGenerator.GenerateCssFromConfiguration(model, m_propertyTable);
+			var cssResult = CssGenerator.GenerateCssFromConfiguration(model, Cache, m_styleSheet);
 			Assert.That(Regex.Replace(cssResult, @"\t|\n|\r", ""), Contains.Substring(defaultStyle + englishStyle + frenchStyle));
 		}
 
@@ -3173,7 +3173,7 @@ namespace SIL.FieldWorks.XWorks
 			};
 			PopulateFieldsForTesting(testEntryNode);
 
-			var cssResult = Regex.Replace(CssGenerator.GenerateCssFromConfiguration(model, m_propertyTable), @"\t|\n|\r", "");
+			var cssResult = Regex.Replace(CssGenerator.GenerateCssFromConfiguration(model, Cache, m_styleSheet), @"\t|\n|\r", "");
 
 			Assert.That(cssResult, Contains.Substring("span[lang='" + vernWs.LanguageTag + "']{font-family:'Charis SIL',serif;font-feature-settings:\"ss11\" 1,\"ss12\" 1;"));
 		}
@@ -3210,7 +3210,7 @@ namespace SIL.FieldWorks.XWorks
 				};
 				PopulateFieldsForTesting(testEntryNode);
 
-				var cssResult = Regex.Replace(CssGenerator.GenerateCssFromConfiguration(model, m_propertyTable), @"\t|\n|\r", "");
+				var cssResult = Regex.Replace(CssGenerator.GenerateCssFromConfiguration(model, Cache, m_styleSheet), @"\t|\n|\r", "");
 
 				Assert.That(cssResult, Contains.Substring("span[lang='" + vernWs.LanguageTag + "']{font-family:'Charis SIL',serif;font-feature-settings:\"smcp\" 1;"));
 				Assert.That(cssResult, Does.Not.Contain("ss11"));
@@ -3272,7 +3272,7 @@ namespace SIL.FieldWorks.XWorks
 				var model = new DictionaryConfigurationModel { Parts = new List<ConfigurableDictionaryNode> { testEntryNode } };
 				PopulateFieldsForTesting(testEntryNode);
 
-				var cssResult = Regex.Replace(CssGenerator.GenerateCssFromConfiguration(model, m_propertyTable), @"\t|\n|\r", "");
+				var cssResult = Regex.Replace(CssGenerator.GenerateCssFromConfiguration(model, Cache, m_styleSheet), @"\t|\n|\r", "");
 
 				Assert.That(cssResult, Does.Not.Contain(StyleServices.DefaultFont));
 				Assert.That(cssResult, Contains.Substring("span[lang='" + vernWs.LanguageTag + "']{font-family:'Charis SIL',serif;"));
@@ -3327,7 +3327,7 @@ namespace SIL.FieldWorks.XWorks
 				IsEnabled = true
 			};
 			var model = new DictionaryConfigurationModel { Parts = new List<ConfigurableDictionaryNode> { headwordNode } };
-			return Regex.Replace(CssGenerator.GenerateCssFromConfiguration(model, m_propertyTable), @"\t|\n|\r", "");
+			return Regex.Replace(CssGenerator.GenerateCssFromConfiguration(model, Cache, m_styleSheet), @"\t|\n|\r", "");
 		}
 
 		[Test]
@@ -3374,7 +3374,7 @@ namespace SIL.FieldWorks.XWorks
 			const string englishGeneralStyle = "span[lang='en']{font-family:'english',serif;color:#F00;}";
 			const string definitionSelector = ".definition span[lang='en']{color:#FF0;}";
 			//SUT
-			var cssResult = CssGenerator.GenerateCssFromConfiguration(model, m_propertyTable);
+			var cssResult = CssGenerator.GenerateCssFromConfiguration(model, Cache, m_styleSheet);
 			// Using substring instead of regex to avoid spending all the time figuring out which regex characters to escape in this css
 			Assert.That(Regex.Replace(cssResult, @"\t|\n|\r", ""), Contains.Substring(englishGeneralStyle));
 			Assert.That(Regex.Replace(cssResult, @"\t|\n|\r", ""), Contains.Substring(definitionSelector));
@@ -3404,12 +3404,12 @@ namespace SIL.FieldWorks.XWorks
 			};
 			PopulateFieldsForTesting(testEntryNode);
 			//SUT
-			var cssResult = CssGenerator.GenerateCssFromConfiguration(model, m_propertyTable);
+			var cssResult = CssGenerator.GenerateCssFromConfiguration(model, Cache, m_styleSheet);
 			Assert.That(Regex.Match(cssResult,
 					@".entry{\s*margin-left:24pt;\s*padding-right:48pt;\s*",
 					RegexOptions.Singleline).Success, Is.True, "Dictionary-Normal Paragraph Style not generated when main entry has no style selected.");
 			model.Parts[0].Style = "Dictionary-RTL";
-			cssResult = CssGenerator.GenerateCssFromConfiguration(model, m_propertyTable);
+			cssResult = CssGenerator.GenerateCssFromConfiguration(model, Cache, m_styleSheet);
 			Assert.That(Regex.Match(cssResult, @".entry{\s*direction:rtl;\s*}",
 					RegexOptions.Singleline).Success, Is.True, "Main Entry style was not used as the main page style");
 		}
@@ -3458,7 +3458,7 @@ namespace SIL.FieldWorks.XWorks
 			};
 			model.Parts.ForEach(PopulateFieldsForTesting);
 			//SUT
-			var cssResult = CssGenerator.GenerateCssFromConfiguration(model, m_propertyTable);
+			var cssResult = CssGenerator.GenerateCssFromConfiguration(model, Cache, m_styleSheet);
 			VerifyRegex(cssResult, @".minorentry{\s*margin-left:24pt;\s*padding-right:48pt;\s*",
 							  "Dictionary-Minor Paragraph Style not generated.");
 			VerifyRegex(cssResult, @".specialminorentry{\s*padding-right:32pt;\s*}",
@@ -3496,7 +3496,7 @@ namespace SIL.FieldWorks.XWorks
 			SetStyleFontColor(secStyle, Color.Green); // set Dictionary-Secondary to Green
 
 			//SUT
-			var cssResult = CssGenerator.GenerateCssFromConfiguration(model, m_propertyTable);
+			var cssResult = CssGenerator.GenerateCssFromConfiguration(model, Cache, m_styleSheet);
 			Assert.That(cssResult, Does.Not.Contain("color:#00F;"), "Dictionary-Minor Paragraph Style should not be generated.");
 			// The problem we are testing for occurred in the section of CssGenerator labeled:
 			// "Then generate the rules for all the writing system overrides"
@@ -3529,7 +3529,7 @@ namespace SIL.FieldWorks.XWorks
 			var model = new DictionaryConfigurationModel { Parts = new List<ConfigurableDictionaryNode> { entry } };
 			PopulateFieldsForTesting(model);
 			// SUT
-			var cssResult = CssGenerator.GenerateCssFromConfiguration(model, m_propertyTable);
+			var cssResult = CssGenerator.GenerateCssFromConfiguration(model, Cache, m_styleSheet);
 			const string regExPected = @".senses\s>\s.sensecontent:before.*{.*content:'\\25A0';.*font-size:14pt;.*color:Green;.*font-family:Arial;.*font-weight:bold;.*font-style:italic;.*background-color:Brown;.*}";
 			VerifyRegex(cssResult, regExPected, "Bulleted style not generated.");
 		}
@@ -3557,7 +3557,7 @@ namespace SIL.FieldWorks.XWorks
 			var model = new DictionaryConfigurationModel { Parts = new List<ConfigurableDictionaryNode> { entry } };
 			PopulateFieldsForTesting(model);
 			// SUT
-			var cssResult = CssGenerator.GenerateCssFromConfiguration(model, m_propertyTable);
+			var cssResult = CssGenerator.GenerateCssFromConfiguration(model, Cache, m_styleSheet);
 			VerifyRegex(cssResult, @".senses\s>\s.sensecontent:before.*{.*content:'\\25A0';.*font-size:14pt;.*color:Green;.*font-weight:bold;",
 				"Bulleted style not generated.");
 			Assert.That(cssResult, Does.Not.Contain(StyleServices.DefaultFont));
@@ -3588,7 +3588,7 @@ namespace SIL.FieldWorks.XWorks
 			var model = new DictionaryConfigurationModel { Parts = new List<ConfigurableDictionaryNode> { entry } };
 			PopulateFieldsForTesting(model);
 			// SUT
-			var cssResult = CssGenerator.GenerateCssFromConfiguration(model, m_propertyTable);
+			var cssResult = CssGenerator.GenerateCssFromConfiguration(model, Cache, m_styleSheet);
 			const string regExPected = @"^\.senses\s+>\s*\.sensecontent:not\(:first-child\):before.*{.*content:'\\25A0';.*font-size:14pt;.*color:Green;.*font-family:Arial;.*font-weight:bold;.*font-style:italic;.*background-color:Brown;.*}";
 			VerifyRegex(cssResult, regExPected, "Bulleted style not generated.");
 		}
@@ -3617,7 +3617,7 @@ namespace SIL.FieldWorks.XWorks
 			var model = new DictionaryConfigurationModel { Parts = new List<ConfigurableDictionaryNode> { entry } };
 			PopulateFieldsForTesting(model);
 			// SUT
-			var cssResult = CssGenerator.GenerateCssFromConfiguration(model, m_propertyTable);
+			var cssResult = CssGenerator.GenerateCssFromConfiguration(model, Cache, m_styleSheet);
 			const string sensesCounterReset = @"\s*.sensesos\s*{\s*counter-reset:\ssensesos;.*}";
 			const string sensesCounterInc = @".*\s.sensesos\s>\s.sensecontent:before{.*counter-increment:\ssensesos;.*content:\scounter.sensesos,\sdecimal.\s'\s';.*font-size:14pt;.*color:Green;.*}";
 			VerifyRegex(cssResult, sensesCounterReset, "Numbering style counter reset not generated for Senses.");
@@ -3649,7 +3649,7 @@ namespace SIL.FieldWorks.XWorks
 			var model = new DictionaryConfigurationModel { Parts = new List<ConfigurableDictionaryNode> { entryConfig } };
 			PopulateFieldsForTesting(entryConfig);
 			// SUT
-			var cssResult = CssGenerator.GenerateCssFromConfiguration(model, m_propertyTable);
+			var cssResult = CssGenerator.GenerateCssFromConfiguration(model, Cache, m_styleSheet);
 			const string regexExpected = @"\s*\.subentries{.*counter-reset:[\s]subentries;.*}";
 			const string counterIncrement = @"\s*\.subentries\s.subentry:before{.*counter-increment:[\s]subentries;.*content:\scounter.subentries,\supper-roman.\s'\s';.*font-size:14pt;.*color:Green;.*}";
 			VerifyRegex(cssResult, regexExpected, "counter-reset style not generated for Subentry.");
@@ -3690,7 +3690,7 @@ namespace SIL.FieldWorks.XWorks
 			var model = new DictionaryConfigurationModel { Parts = new List<ConfigurableDictionaryNode> { entry } };
 			PopulateFieldsForTesting(entry);
 			//SUT
-			var cssResult = CssGenerator.GenerateCssFromConfiguration(model, m_propertyTable);
+			var cssResult = CssGenerator.GenerateCssFromConfiguration(model, Cache, m_styleSheet);
 			const string regexExpected = @"\s.examplesos{.*counter-reset:[\s]examplesos;.*}.*\s*\s\.examplesos\s\.exampleso:before{.*counter-increment:[\s]examplesos;.*content:[\s]counter.examplesos,[\s]upper-alpha.\s'\s';.*font-size:14pt;.*color:Green;.*}";
 			VerifyRegex(cssResult, regexExpected, "Numbering style not generated for Examples.");
 		}
@@ -3709,7 +3709,7 @@ namespace SIL.FieldWorks.XWorks
 			var model = new DictionaryConfigurationModel { Parts = new List<ConfigurableDictionaryNode> { entry } };
 			PopulateFieldsForTesting(model);
 			// SUT
-			var cssResult = CssGenerator.GenerateCssFromConfiguration(model, m_propertyTable);
+			var cssResult = CssGenerator.GenerateCssFromConfiguration(model, Cache, m_styleSheet);
 			Assert.That(cssResult, Contains.Substring("direction:rtl"));
 			const string regExPectedForPadding = @".lexentry.*{.*text-align:justify;.*border-color:#F00;.*border-left-width:0pt;.*border-right-width:5pt;.*border-top-width:20pt;.*border-bottom-width:10pt;.*margin-right:24pt;.*line-height:2;.*padding-bottom:30pt;.*padding-top:15pt;.*padding-left:48pt;.*}";
 			Assert.That(Regex.Match(cssResult, regExPectedForPadding, RegexOptions.Singleline).Success, Is.True, "Margin Right and/or Padding Left not generated.");
@@ -3728,7 +3728,7 @@ namespace SIL.FieldWorks.XWorks
 			var model = new DictionaryConfigurationModel { Parts = new List<ConfigurableDictionaryNode> { entry } };
 			PopulateFieldsForTesting(model);
 			// SUT
-			var cssResult = CssGenerator.GenerateCssFromConfiguration(model, m_propertyTable);
+			var cssResult = CssGenerator.GenerateCssFromConfiguration(model, Cache, m_styleSheet);
 			Assert.That(cssResult, !Contains.Substring("direction"));
 		}
 
@@ -3752,7 +3752,7 @@ namespace SIL.FieldWorks.XWorks
 			var model = new DictionaryConfigurationModel { Parts = new List<ConfigurableDictionaryNode> { entry } };
 			PopulateFieldsForTesting(entry);
 			// SUT
-			var cssResult = CssGenerator.GenerateCssFromConfiguration(model, m_propertyTable);
+			var cssResult = CssGenerator.GenerateCssFromConfiguration(model, Cache, m_styleSheet);
 			const string regExpected = @"\s.senses\s>\s.sensecontent";
 			VerifyRegex(cssResult, regExpected, "Sense List style should generate a match.");
 			const string regExNotExpected = regExpected + @"(\s*\.sensecontent)?:not\(:first-child\):before";
@@ -3796,8 +3796,8 @@ namespace SIL.FieldWorks.XWorks
 			PopulateFieldsForTesting(entry);
 			// SUT
 			// Add the sense and subsense styles
-			cssGenerator.AddGlobalStyles(model, m_propertyTable); // Gets the bullet information prepped
-			cssGenerator.Init(m_propertyTable);
+			cssGenerator.Init(Cache, m_styleSheet);
+			cssGenerator.AddGlobalStyles(model); // Gets the bullet information prepped
 			cssGenerator.AddStyles(NodeList(senses));
 			cssGenerator.AddStyles(NodeList(subsenses));
 			var cssResult = cssGenerator.GetStylesString();
@@ -3842,8 +3842,8 @@ namespace SIL.FieldWorks.XWorks
 			PopulateFieldsForTesting(entry);
 			// SUT
 			// Add the sense and subsense styles
-			cssGenerator.AddGlobalStyles(model, m_propertyTable); // Gets the bullet information prepped
-			cssGenerator.Init(m_propertyTable);
+			cssGenerator.Init(Cache, m_styleSheet);
+			cssGenerator.AddGlobalStyles(model); // Gets the bullet information prepped
 			cssGenerator.AddStyles(NodeList(senses));
 			cssGenerator.AddStyles(NodeList(subsenses));
 			var cssResult = cssGenerator.GetStylesString();
@@ -3877,7 +3877,7 @@ namespace SIL.FieldWorks.XWorks
 			var model = new DictionaryConfigurationModel { Parts = new List<ConfigurableDictionaryNode> { entryConfig } };
 			PopulateFieldsForTesting(entryConfig);
 			// SUT
-			var cssResult = CssGenerator.GenerateCssFromConfiguration(model, m_propertyTable);
+			var cssResult = CssGenerator.GenerateCssFromConfiguration(model, Cache, m_styleSheet);
 			var regexExpected1 = @"\.subentries\s\.subentry{[^}]*\sfont-size:12pt;[^}]*\scolor:#F00;[^}]*\sdisplay:block;[^}]*}";
 			Assert.That(Regex.Match(cssResult, regexExpected1, RegexOptions.Singleline).Success, Is.True, "expected subentry rule not generated");
 			var regexExpected2 = @"\.subentries\s\.subentry:before{[^}]*\scontent:'\\25A0';[^}]*font-size:14pt;[^}]*color:Green;[^}]*}";
@@ -3926,7 +3926,7 @@ namespace SIL.FieldWorks.XWorks
 			using (new CustomFieldForTest(Cache, "Costume", Cache.MetaDataCacheAccessor.GetClassId("LexEntry"), 0, CellarPropertyType.Nil, Guid.Empty))
 			{
 				// SUT
-				var cssResult = CssGenerator.GenerateCssFromConfiguration(model, m_propertyTable);
+				var cssResult = CssGenerator.GenerateCssFromConfiguration(model, Cache, m_styleSheet);
 				const string regexExpected1 = @"\s*\.costume{[^}]*}";
 				VerifyRegex(cssResult, regexExpected1, "expected costume rule not generated");
 			}
@@ -3952,7 +3952,7 @@ namespace SIL.FieldWorks.XWorks
 			using (new CustomFieldForTest(Cache, "Costume", Cache.MetaDataCacheAccessor.GetClassId("LexEntry"), 0, CellarPropertyType.Nil, Guid.Empty))
 			{
 				// SUT
-				var cssResult = CssGenerator.GenerateCssFromConfiguration(model, m_propertyTable);
+				var cssResult = CssGenerator.GenerateCssFromConfiguration(model, Cache, m_styleSheet);
 				const string regexExpected1 = @"\s*.cf12costume{[^}]*}";
 				VerifyRegex(cssResult, regexExpected1, "Class name started with number");
 			}
@@ -3990,7 +3990,7 @@ namespace SIL.FieldWorks.XWorks
 				CellarPropertyType.ReferenceCollection, Guid.Empty))
 			{
 				// SUT
-				var cssResult = CssGenerator.GenerateCssFromConfiguration(model, m_propertyTable);
+				var cssResult = CssGenerator.GenerateCssFromConfiguration(model, Cache, m_styleSheet);
 				const string regexExpected1 = @"\s*\.custom-location \.custom-locatio{[^}]*}";
 				VerifyRegex(cssResult, regexExpected1, "expected custom-location rule not generated");
 				const string regexExpected2 = @"\s*\.name{[^}]*}";
@@ -4019,7 +4019,7 @@ namespace SIL.FieldWorks.XWorks
 			var model = new DictionaryConfigurationModel { Parts = new List<ConfigurableDictionaryNode> { entryConfig } };
 			PopulateFieldsForTesting(model);
 			// SUT
-			var cssResult = CssGenerator.GenerateCssFromConfiguration(model, m_propertyTable);
+			var cssResult = CssGenerator.GenerateCssFromConfiguration(model, Cache, m_styleSheet);
 			var regexExpected1 = @"\s\.note_test-one{[^}]*}";
 			VerifyRegex(cssResult, regexExpected1, "expected duplicated config node rename rule not generated");
 		}
@@ -4043,7 +4043,7 @@ namespace SIL.FieldWorks.XWorks
 			var model = new DictionaryConfigurationModel { Parts = new List<ConfigurableDictionaryNode> { entryConfig } };
 			PopulateFieldsForTesting(model);
 			// SUT
-			var cssResult = CssGenerator.GenerateCssFromConfiguration(model, m_propertyTable);
+			var cssResult = CssGenerator.GenerateCssFromConfiguration(model, Cache, m_styleSheet);
 			var regexExpected1 = @"^\s*\.note_-test{[^}]*}";
 			VerifyRegex(cssResult, regexExpected1, "expected duplicated config node rename rule not generated");
 		}
@@ -4067,7 +4067,7 @@ namespace SIL.FieldWorks.XWorks
 			var model = new DictionaryConfigurationModel { Parts = new List<ConfigurableDictionaryNode> { entryConfig } };
 			PopulateFieldsForTesting(model);
 			// SUT
-			var cssResult = CssGenerator.GenerateCssFromConfiguration(model, m_propertyTable);
+			var cssResult = CssGenerator.GenerateCssFromConfiguration(model, Cache, m_styleSheet);
 			var regexExpected1 = @"\s*\.note_-test-{[^}]*}";
 			VerifyRegex(cssResult, regexExpected1, "expected duplicated config node rename rule not generated");
 		}
@@ -4112,7 +4112,7 @@ namespace SIL.FieldWorks.XWorks
 			var model = new DictionaryConfigurationModel { Parts = new List<ConfigurableDictionaryNode> { entryConfig } };
 			PopulateFieldsForTesting(entryConfig);
 			// SUT
-			var cssResult = CssGenerator.GenerateCssFromConfiguration(model, m_propertyTable);
+			var cssResult = CssGenerator.GenerateCssFromConfiguration(model, Cache, m_styleSheet);
 
 			//Following Testcase removed(no longer needed) as a fix for LT-17238 ("Between" contents should not come between spans that are all in a single string with embedded WSs)
 			//var regexItem1 = @".entry> .pronunciations .pronunciation> .form> span\+ span:before\{\s*content:' ';\s*\}";
@@ -4163,9 +4163,9 @@ namespace SIL.FieldWorks.XWorks
 			PopulateFieldsForTesting(entryConfig);
 			var model = new DictionaryConfigurationModel { Parts = new List<ConfigurableDictionaryNode> { entryConfig } };
 			//SUT
-			var cssPara = CssGenerator.GenerateCssFromConfiguration(model, m_propertyTable);
+			var cssPara = CssGenerator.GenerateCssFromConfiguration(model, Cache, m_styleSheet);
 			((DictionaryNodeSenseOptions)sensesConfig.DictionaryNodeOptions).DisplayEachSenseInAParagraph = false;
-			var cssInline = CssGenerator.GenerateCssFromConfiguration(model, m_propertyTable);
+			var cssInline = CssGenerator.GenerateCssFromConfiguration(model, Cache, m_styleSheet);
 
 			const string regexBefore = @"^\.senses:before\{";
 			const string regexAfter = @"^\.senses:after\{";
@@ -4215,7 +4215,7 @@ namespace SIL.FieldWorks.XWorks
 			SafelyAddStyleToSheetAndTable(newteststyle.Name, newteststyle);
 
 			//SUT
-			var result = CssGenerator.GenerateCssFromConfiguration(model, m_propertyTable);
+			var result = CssGenerator.GenerateCssFromConfiguration(model, Cache, m_styleSheet);
 			// default (analysis ws) rule
 			const string regexPrimary = @"^\.extendednotecontents\{\s*color:#008000;";
 			// specific (embedded vernacular ws) rule affecting any span inside .extendednotecontents (at any level)
@@ -4250,7 +4250,7 @@ namespace SIL.FieldWorks.XWorks
 				}
 			};
 			PopulateFieldsForTesting(model);
-			var result = CssGenerator.GenerateCssFromConfiguration(model, m_propertyTable); // SUT
+			var result = CssGenerator.GenerateCssFromConfiguration(model, Cache, m_styleSheet); // SUT
 			Assert.That(result, Is.Not.Null.Or.Empty);
 			Assert.That(TsStringUtils.MakeString(result, 1).get_IsNormalizedForm(FwNormalizationMode.knmNFC));
 		}

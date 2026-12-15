@@ -46,7 +46,7 @@ namespace SIL.FieldWorks.XWorks
 		private const string MarkupCompatibilityNamespace = "http://schemas.openxmlformats.org/markup-compatibility/2006";
 		private const string Word2010Namespace = "http://schemas.microsoft.com/office/word/2010/wordml";
 
-		private ReadOnlyPropertyTable _propertyTable;
+		private LcmStyleSheet _lcmStyleSheet;
 		public static bool IsBidi { get; private set; }
 		private static MasterDocFragment MasterFragment { get; set; }
 
@@ -55,10 +55,10 @@ namespace SIL.FieldWorks.XWorks
 			Cache = cache;
 		}
 
-		public void Init(ReadOnlyPropertyTable propertyTable)
+		public void Init(LcmCache cache, LcmStyleSheet styleSheet)
 		{
-			_propertyTable = propertyTable;
-			s_styleCollection = new WordStyleCollection(_propertyTable, _collectionLock);
+			_lcmStyleSheet = styleSheet;
+			s_styleCollection = new WordStyleCollection(cache, styleSheet, _collectionLock);
 		}
 
 		public static void SavePublishedDocx(int[] entryHvos, RecordClerk clerk, DictionaryPublicationDecorator publicationDecorator, int batchSize,
@@ -73,14 +73,13 @@ namespace SIL.FieldWorks.XWorks
 				var cache = propertyTable.GetValue<LcmCache>("cache", null);
 				var generator = new LcmWordGenerator(cache);
 				var readOnlyPropertyTable = new ReadOnlyPropertyTable(propertyTable);
+				var propStyleSheet = FontHeightAdjuster.StyleSheetFromPropertyTable(readOnlyPropertyTable);
 
-				generator.Init(readOnlyPropertyTable);
-				IsBidi = ConfiguredLcmGenerator.IsEntryStyleRtl(readOnlyPropertyTable, configuration);
+				IsBidi = ConfiguredLcmGenerator.IsEntryStyleRtl(propStyleSheet, configuration);
 				// Call GeneratorSettings with relativesPaths = false but useUri = false because that works better for Word.
-				var settings = new ConfiguredLcmGenerator.GeneratorSettings(cache, readOnlyPropertyTable, false, false, true, System.IO.Path.GetDirectoryName(filePath),
-							IsBidi, System.IO.Path.GetFileName(cssPath) == "configured.css")
-							{ ContentGenerator = generator, StylesGenerator = generator};
-				settings.StylesGenerator.AddGlobalStyles(configuration, readOnlyPropertyTable);
+				var settings = FwGeneratorSettings.Create(cache, readOnlyPropertyTable, generator, generator, false, false, true,
+					System.IO.Path.GetDirectoryName(filePath), IsBidi, System.IO.Path.GetFileName(cssPath) == "configured.css");
+				settings.StylesGenerator.AddGlobalStyles(configuration);
 				string lastHeader = null;
 				bool firstHeader = true;
 				List<string> firstGuidewordStyles = null;
@@ -116,8 +115,6 @@ namespace SIL.FieldWorks.XWorks
 					progress.Message = xWorksStrings.ksArrangingDisplayFragments;
 				var wsString = entryContents.Length > 0 ? ConfiguredLcmGenerator.GetWsForEntryType(entryContents[0].Item1, settings.Cache) : null;
 				var col = FwUtils.GetCollatorForWs(wsString);
-
-				var propStyleSheet = FontHeightAdjuster.StyleSheetFromPropertyTable(propertyTable);
 
 				s_styleCollection.RedirectCharacterElements();
 				s_styleCollection.RedirectParagraphElements();
@@ -176,7 +173,7 @@ namespace SIL.FieldWorks.XWorks
 						}
 
 						IFragment letterHeader = GenerateLetterHeaderIfNeeded(entry.Item1,
-							ref lastHeader, col, settings, readOnlyPropertyTable, propStyleSheet, firstHeader, clerk );
+							ref lastHeader, col, settings, firstHeader, clerk );
 						firstHeader = false;
 
 						// If needed, append letter header to the word doc
@@ -336,14 +333,13 @@ namespace SIL.FieldWorks.XWorks
 		}
 
 		internal static IFragment GenerateLetterHeaderIfNeeded(ICmObject entry, ref string lastHeader, Collator headwordWsCollator,
-			ConfiguredLcmGenerator.GeneratorSettings settings, ReadOnlyPropertyTable propertyTable, LcmStyleSheet mediatorStyleSheet,
-			bool firstHeader, RecordClerk clerk = null)
+			ConfiguredLcmGenerator.GeneratorSettings settings, bool firstHeader, RecordClerk clerk = null)
 		{
 			StringBuilder headerTextBuilder = ConfiguredLcmGenerator.GenerateLetterHeaderIfNeeded(entry, ref lastHeader,
 				headwordWsCollator, settings, clerk);
 
 			// Create LetterHeader doc fragment and link it with the letter heading style.
-			var cache = propertyTable.GetValue<LcmCache>("cache");
+			var cache = settings.Cache;
 			var wsId = cache.ServiceLocator.WritingSystems.DefaultVernacularWritingSystem.Handle;
 			var wsString = cache.WritingSystemFactory.GetStrFromWs(wsId);
 			return DocFragment.GenerateLetterHeaderDocFragment(headerTextBuilder.ToString(), WordStylesGenerator.LetterHeadingDisplayName, firstHeader, wsString);
@@ -1452,7 +1448,7 @@ namespace SIL.FieldWorks.XWorks
 		/// default style to be overridden (Table Cell, Custom Field, Note...).
 		/// </summary>
 		public void SetRunStyle(IFragmentWriter writer, List<ConfigurableDictionaryNode> nodeList,
-			ReadOnlyPropertyTable propertyTable, string writingSystem, string runStyle, bool error)
+			ConfiguredLcmGenerator.GeneratorSettings settings, string writingSystem, string runStyle, bool error)
 		{
 			if (!string.IsNullOrEmpty(runStyle))
 			{
@@ -1632,7 +1628,7 @@ namespace SIL.FieldWorks.XWorks
 			WP.TableProperties tblProp = new WP.TableProperties();
 
 			WP.TableRowAlignmentValues tableAlignment = WP.TableRowAlignmentValues.Left;
-			int indentVal = WordStylesGenerator.GetTableIndentInfo(_propertyTable, config, ref tableAlignment);
+			int indentVal = WordStylesGenerator.GetTableIndentInfo(_lcmStyleSheet, config, ref tableAlignment);
 
 			var tableJustify = new WP.TableJustification();
 			tableJustify.Val = tableAlignment;
@@ -1651,7 +1647,7 @@ namespace SIL.FieldWorks.XWorks
 			wordWriter.CurrentTable = null;
 		}
 
-		public void StartEntry(IFragmentWriter writer, List<ConfigurableDictionaryNode> nodeList, ConfiguredLcmGenerator.GeneratorSettings settings, string className, Guid entryGuid, int index, RecordClerk clerk)
+		public void StartEntry(IFragmentWriter writer, List<ConfigurableDictionaryNode> nodeList, ConfiguredLcmGenerator.GeneratorSettings settings, string className, Guid entryGuid, int index)
 		{
 			// Each entry starts a new paragraph. The paragraph will end whenever a child needs its own paragraph or
 			// when a data type exists that cannot be in a paragraph (Tables or nested paragraphs).
@@ -2009,7 +2005,7 @@ namespace SIL.FieldWorks.XWorks
 		 * Styles Generator Region
 		 */
 		#region ILcmStylesGenerator functions to implement
-		public void AddGlobalStyles(DictionaryConfigurationModel model, ReadOnlyPropertyTable propertyTable)
+		public void AddGlobalStyles(DictionaryConfigurationModel model)
 		{
 			s_styleCollection.AddGlobalCharacterStyles();
 			s_styleCollection.AddGlobalParagraphStyles();
@@ -2024,7 +2020,7 @@ namespace SIL.FieldWorks.XWorks
 		public string AddStyles(List<ConfigurableDictionaryNode> nodeList, bool addSpanBeforeAfter = false)
 		{
 			var node = nodeList.Last();
-			if (WordStylesGenerator.IsParagraphStyle(node.Style, _propertyTable))
+			if (WordStylesGenerator.IsParagraphStyle(node.Style, _lcmStyleSheet))
 			{
 				s_styleCollection.AddParagraphStyle(nodeList);
 			}

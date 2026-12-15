@@ -6,6 +6,7 @@ using ExCSS;
 using Icu.Collation;
 using SIL.FieldWorks.Common.Controls;
 using SIL.FieldWorks.Common.FwUtils;
+using SIL.FieldWorks.Common.Widgets;
 using SIL.LCModel;
 using SIL.LCModel.Core.Text;
 using SIL.LCModel.Core.WritingSystems;
@@ -97,13 +98,15 @@ namespace SIL.FieldWorks.XWorks
 			using (var cssWriter = new StreamWriter(cssPath, false, Encoding.UTF8))
 			{
 				var readOnlyPropertyTable = new ReadOnlyPropertyTable(propertyTable);
+				var styleSheet = FontHeightAdjuster.StyleSheetFromPropertyTable(readOnlyPropertyTable);
 				var custCssPath = CssGenerator.CopyCustomCssAndGetPath(Path.GetDirectoryName(xhtmlPath), cache, false);
-				var settings = new ConfiguredLcmGenerator.GeneratorSettings(cache, readOnlyPropertyTable, true, true, Path.GetDirectoryName(xhtmlPath),
-					ConfiguredLcmGenerator.IsEntryStyleRtl(readOnlyPropertyTable, configuration), Path.GetFileName(cssPath) == "configured.css");
+				var settings = FwGeneratorSettings.Create(cache, readOnlyPropertyTable, true, true, Path.GetDirectoryName(xhtmlPath),
+					ConfiguredLcmGenerator.IsEntryStyleRtl(styleSheet, configuration), Path.GetFileName(cssPath) == "configured.css");
 				settings.IsXhtmlExport = isXhtmlExport;
-				settings.StylesGenerator.AddGlobalStyles(configuration, readOnlyPropertyTable);
+				settings.StylesGenerator.AddGlobalStyles(configuration);
 				GenerateOpeningHtml(cssPath, custCssPath, settings, xhtmlWriter);
-				Tuple<int, int> currentPageBounds = GetPageForCurrentEntry(settings, entryHvos, entriesPerPage);
+				var activeClerk = readOnlyPropertyTable.GetValue<RecordClerk>("ActiveClerk");
+				Tuple<int, int> currentPageBounds = GetPageForCurrentEntry(activeClerk?.CurrentObjectHvo ?? 0, entryHvos, entriesPerPage);
 				GenerateTopOfPageButtonsIfNeeded(settings, entryHvos, entriesPerPage, currentPageBounds, xhtmlWriter, cssWriter);
 				string lastHeader = null;
 				var itemsOnPage = currentPageBounds.Item2 - currentPageBounds.Item1;
@@ -218,9 +221,9 @@ namespace SIL.FieldWorks.XWorks
 			using (var cssWriter = new StreamWriter(previewCssPath, false, Encoding.UTF8))
 			{
 				var readOnlyPropTable = new ReadOnlyPropertyTable(propertyTable);
-				var exportSettings = new ConfiguredLcmGenerator.GeneratorSettings(readOnlyPropTable.GetValue<LcmCache>("cache"), readOnlyPropTable, false, false, null,
-					ConfiguredLcmGenerator.IsEntryStyleRtl(readOnlyPropTable, configuration));
-				exportSettings.StylesGenerator.AddGlobalStyles(configuration, new ReadOnlyPropertyTable(propertyTable));
+				var exportSettings = FwGeneratorSettings.Create(readOnlyPropTable.GetValue<LcmCache>("cache"), readOnlyPropTable, false, false, null,
+					ConfiguredLcmGenerator.IsEntryStyleRtl(FontHeightAdjuster.StyleSheetFromPropertyTable(readOnlyPropTable), configuration));
+				exportSettings.StylesGenerator.AddGlobalStyles(configuration);
 				GenerateOpeningHtml(previewCssPath, custCssPath, exportSettings, writer);
 				var content = ConfiguredLcmGenerator.GenerateContentForEntry(entry, configuration, pubDecorator, exportSettings);
 				writer.WriteRaw(content.ToString());
@@ -448,25 +451,18 @@ namespace SIL.FieldWorks.XWorks
 
 		private static string GeneratePageButtonText(int firstEntryId, int lastEntryId, ConfiguredLcmGenerator.GeneratorSettings settings, bool isFirst)
 		{
-			var clerk = settings.PropertyTable.GetValue<RecordClerk>("ActiveClerk", null);
 			var firstEntry = settings.Cache.ServiceLocator.GetObject(firstEntryId);
 			var lastEntry = settings.Cache.ServiceLocator.GetObject(lastEntryId);
-			var firstLetters = GetIndexLettersOfSortWord(ConfiguredLcmGenerator.GetSortWordForLetterHead(firstEntry, clerk), isFirst);
-			var lastLetters = GetIndexLettersOfSortWord(ConfiguredLcmGenerator.GetSortWordForLetterHead(lastEntry, clerk));
+			var firstLetters = GetIndexLettersOfSortWord(ConfiguredLcmGenerator.GetSortWordForLetterHead(firstEntry, settings.LetterHeadSortKind), isFirst);
+			var lastLetters = GetIndexLettersOfSortWord(ConfiguredLcmGenerator.GetSortWordForLetterHead(lastEntry, settings.LetterHeadSortKind));
 			return firstEntryId == lastEntryId ? firstLetters : firstLetters + " .. " + lastLetters;
 		}
 
 		/// <summary>
 		/// Get the page for the current entry, represented by the range of entries on the page containing the current entry
 		/// </summary>
-		private static Tuple<int, int> GetPageForCurrentEntry(ConfiguredLcmGenerator.GeneratorSettings settings, int[] entryHvos, int entriesPerPage)
+		private static Tuple<int, int> GetPageForCurrentEntry(int currentEntryHvo, int[] entryHvos, int entriesPerPage)
 		{
-			var currentEntryHvo = 0;
-			var clerk = settings.PropertyTable.GetValue<RecordClerk>("ActiveClerk");
-			if (clerk != null)
-			{
-				currentEntryHvo = clerk.CurrentObjectHvo;
-			}
 			var pages = GetPageRanges(entryHvos, entriesPerPage);
 			if (currentEntryHvo != 0)
 			{
@@ -764,7 +760,7 @@ namespace SIL.FieldWorks.XWorks
 		}
 
 		public void SetRunStyle(IFragmentWriter writer, List<ConfigurableDictionaryNode> nodeList,
-			ReadOnlyPropertyTable propertyTable, string writingSystem, string runStyle, bool error)
+			ConfiguredLcmGenerator.GeneratorSettings settings, string writingSystem, string runStyle, bool error)
 		{
 			StyleDeclaration cssStyle = null;
 
@@ -780,9 +776,8 @@ namespace SIL.FieldWorks.XWorks
 			}
 			else if (!string.IsNullOrEmpty(runStyle))
 			{
-				var cache = propertyTable.GetValue<LcmCache>("cache", null);
 				cssStyle = CssGenerator.GenerateCssStyleFromLcmStyleSheet(runStyle,
-					cache.WritingSystemFactory.GetWsFromStr(writingSystem), propertyTable);
+					settings.Cache.WritingSystemFactory.GetWsFromStr(writingSystem), settings.Cache, settings.StyleSheet);
 			}
 			string css = cssStyle?.ToString();
 			if (!String.IsNullOrEmpty(css))
@@ -893,7 +888,7 @@ namespace SIL.FieldWorks.XWorks
 			((XmlFragmentWriter)writer).Writer.WriteEndElement(); // should be </table>
 		}
 
-		public void StartEntry(IFragmentWriter writer, List<ConfigurableDictionaryNode> nodeList, ConfiguredLcmGenerator.GeneratorSettings settings, string className, Guid entryGuid, int index, RecordClerk clerk)
+		public void StartEntry(IFragmentWriter writer, List<ConfigurableDictionaryNode> nodeList, ConfiguredLcmGenerator.GeneratorSettings settings, string className, Guid entryGuid, int index)
 		{
 			var xw = ((XmlFragmentWriter)writer).Writer;
 			xw.WriteStartElement("div");

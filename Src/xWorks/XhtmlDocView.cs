@@ -427,7 +427,7 @@ namespace SIL.FieldWorks.XWorks
 					return;
 				var oldCurPageRange = new Tuple<int, int>(int.Parse(currentPageButton.Attributes["startIndex"].NodeValue), int.Parse(currentPageButton.Attributes["endIndex"].NodeValue));
 				var oldAdjPageRange = new Tuple<int, int>(int.Parse(adjacentPageButton.Attributes["startIndex"].NodeValue), int.Parse(adjacentPageButton.Attributes["endIndex"].NodeValue));
-				var settings = new ConfiguredLcmGenerator.GeneratorSettings(Cache, new ReadOnlyPropertyTable(m_propertyTable), false, false, "", isNormalRightToLeft);
+				var settings = FwGeneratorSettings.Create(Cache, new ReadOnlyPropertyTable(m_propertyTable), false, false, "", isNormalRightToLeft);
 				var entries = LcmXhtmlGenerator.GenerateNextFewEntries(PublicationDecorator, entriesToPublish, GetCurrentConfiguration(false), settings, oldCurPageRange,
 					oldAdjPageRange, ConfiguredLcmGenerator.EntriesToAddCount, out newCurPageRange, out newAdjPageRange);
 				// Load entries above the first entry
@@ -460,7 +460,7 @@ namespace SIL.FieldWorks.XWorks
 					return;
 				var currentPageRange = new Tuple<int, int>(int.Parse(currentPageButton.Attributes["startIndex"].NodeValue), int.Parse(currentPageButton.Attributes["endIndex"].NodeValue));
 				var adjacentPageRange = new Tuple<int, int>(int.Parse(adjPage.Attributes["startIndex"].NodeValue), int.Parse(adjPage.Attributes["endIndex"].NodeValue));
-				var settings = new ConfiguredLcmGenerator.GeneratorSettings(Cache, new ReadOnlyPropertyTable(m_propertyTable), false, false, "", isNormalRightToLeft);
+				var settings = FwGeneratorSettings.Create(Cache, new ReadOnlyPropertyTable(m_propertyTable), false, false, "", isNormalRightToLeft);
 				var entries = LcmXhtmlGenerator.GenerateNextFewEntries(PublicationDecorator, entriesToPublish, GetCurrentConfiguration(false), settings, currentPageRange,
 					adjacentPageRange, ConfiguredLcmGenerator.EntriesToAddCount, out newCurrentPageRange, out newAdjPageRange);
 				// Load entries above the lower navigation buttons

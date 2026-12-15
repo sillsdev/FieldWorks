@@ -3,7 +3,6 @@ using DocumentFormat.OpenXml.Wordprocessing;
 using ExCSS;
 using SIL.FieldWorks.Common.Framework;
 using SIL.FieldWorks.Common.FwUtils;
-using SIL.FieldWorks.Common.Widgets;
 using SIL.LCModel;
 using SIL.LCModel.Core.KernelInterfaces;
 using SIL.LCModel.Core.WritingSystems;
@@ -13,7 +12,6 @@ using System;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.Linq;
-using XCore;
 using W14 = DocumentFormat.OpenXml.Office2010.Word;
 
 namespace SIL.FieldWorks.XWorks
@@ -134,13 +132,12 @@ namespace SIL.FieldWorks.XWorks
 			pictureOuterElem.Used = true;
 		}
 
-		internal static bool IsParagraphStyle(string styleName, ReadOnlyPropertyTable propertyTable)
+		internal static bool IsParagraphStyle(string styleName, LcmStyleSheet styleSheet)
 		{
 			if(string.IsNullOrEmpty(styleName))
 			{
 				return false;
 			}
-			var styleSheet = FontHeightAdjuster.StyleSheetFromPropertyTable(propertyTable);
 			if (styleSheet == null || !styleSheet.Styles.Contains(styleName))
 			{
 				return false;
@@ -157,14 +154,15 @@ namespace SIL.FieldWorks.XWorks
 		/// </summary>
 		/// <param name="styleName">Name of the paragraph style.</param>
 		/// <param name="wsId">writing system id</param>
-		/// <param name="propertyTable">To retrieve styles</param>
+		/// <param name="cache">The project that the styles belong to</param>
+		/// <param name="styleSheet">The project styles</param>
 		/// <param name="bulletInfo">Returns the bullet and numbering info associated with the style. Returns null
 		///                          if there is none.</param>
 		/// <returns>Returns the WordProcessing.Style item. Can return null.</returns>
 		internal static Style GenerateParagraphStyleFromLcmStyleSheet(string styleName,
-			ReadOnlyPropertyTable propertyTable, out BulletInfo? bulletInfo)
+			LcmCache cache, LcmStyleSheet styleSheet, out BulletInfo? bulletInfo)
 		{
-			var style = GenerateWordStyleFromLcmStyleSheet(true, styleName, DefaultStyle, propertyTable, out bulletInfo);
+			var style = GenerateWordStyleFromLcmStyleSheet(true, styleName, DefaultStyle, cache, styleSheet, out bulletInfo);
 			Debug.Assert(style == null || style.Type == StyleValues.Paragraph);
 			return style;
 		}
@@ -174,12 +172,13 @@ namespace SIL.FieldWorks.XWorks
 		/// </summary>
 		/// <param name="styleName">Name of the character style.</param>
 		/// <param name="wsId">writing system id</param>
-		/// <param name="propertyTable">To retrieve styles</param>
+		/// <param name="cache">The project that the styles belong to</param>
+		/// <param name="styleSheet">The project styles</param>
 		/// <returns>Returns the WordProcessing.Style item. Can return null.</returns>
 		internal static Style GenerateCharacterStyleFromLcmStyleSheet(string styleName, int wsId,
-			ReadOnlyPropertyTable propertyTable, StyleRunProperties basedOnProps = null)
+			LcmCache cache, LcmStyleSheet styleSheet, StyleRunProperties basedOnProps = null)
 		{
-			var style = GenerateWordStyleFromLcmStyleSheet(false, styleName, wsId, propertyTable, out BulletInfo? _, basedOnProps);
+			var style = GenerateWordStyleFromLcmStyleSheet(false, styleName, wsId, cache, styleSheet, out BulletInfo? _, basedOnProps);
 			Debug.Assert(style == null || style.Type == StyleValues.Character);
 			return style;
 		}
@@ -193,15 +192,15 @@ namespace SIL.FieldWorks.XWorks
 		/// <param name="paragraphData">True to get a paragraph data, False to get a character data.</param>
 		/// <param name="styleName">Name of the character or paragraph style.</param>
 		/// <param name="wsId">writing system id. Only used for character style.</param>
-		/// <param name="propertyTable">To retrieve styles</param>
+		/// <param name="cache">The project that the styles belong to</param>
+		/// <param name="styleSheet">The project styles</param>
 		/// <param name="bulletInfo">Returns the bullet and numbering info associated with the style. Returns null
 		///                          if there is none. (For character styles always returns null.)</param>
 		/// <returns>Returns the WordProcessing.Style item. Can return null.</returns>
 		internal static Style GenerateWordStyleFromLcmStyleSheet(bool paragraphData, string styleName, int wsId,
-			ReadOnlyPropertyTable propertyTable, out BulletInfo? bulletInfo, StyleRunProperties basedOnProps = null)
+			LcmCache cache, LcmStyleSheet styleSheet, out BulletInfo? bulletInfo, StyleRunProperties basedOnProps = null)
 		{
 			bulletInfo = null;
-			var styleSheet = FontHeightAdjuster.StyleSheetFromPropertyTable(propertyTable);
 			if (styleSheet == null || !styleSheet.Styles.Contains(styleName))
 			{
 				return null;
@@ -383,7 +382,7 @@ namespace SIL.FieldWorks.XWorks
 				exportStyle.Type = StyleValues.Character;
 
 				// Getting the character formatting info to add to the run properties
-				var runProps = AddFontInfoWordStyles(projectStyle, wsId, propertyTable.GetValue<LcmCache>("cache"), basedOnProps);
+				var runProps = AddFontInfoWordStyles(projectStyle, wsId, cache, basedOnProps);
 				exportStyle.Append(runProps);
 			}
 
@@ -984,10 +983,9 @@ namespace SIL.FieldWorks.XWorks
 		/// </summary>
 		/// <param name="tableAlignment">Returns the table alignment.</param>
 		/// <returns>Returns the indentation value.</returns>
-		internal static int GetTableIndentInfo(ReadOnlyPropertyTable propertyTable, ConfigurableDictionaryNode config, ref TableRowAlignmentValues tableAlignment)
+		internal static int GetTableIndentInfo(LcmStyleSheet styleSheet, ConfigurableDictionaryNode config, ref TableRowAlignmentValues tableAlignment)
 		{
 			var style = config.Parent?.Style;
-			var styleSheet = FontHeightAdjuster.StyleSheetFromPropertyTable(propertyTable);
 			if (style == null || styleSheet == null || !styleSheet.Styles.Contains(style))
 			{
 				return 0;

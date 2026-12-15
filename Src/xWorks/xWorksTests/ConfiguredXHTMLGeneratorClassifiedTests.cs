@@ -31,7 +31,7 @@ namespace SIL.FieldWorks.XWorks
 
 		private ConfiguredLcmGenerator.GeneratorSettings DefaultSettings
 		{
-			get { return new ConfiguredLcmGenerator.GeneratorSettings(Cache, new ReadOnlyPropertyTable(m_propertyTable), false, false, null); }
+			get { return FwGeneratorSettings.Create(Cache, new ReadOnlyPropertyTable(m_propertyTable), false, false, null); }
 		}
 
 		// XPath constants for Semantic Domain tests

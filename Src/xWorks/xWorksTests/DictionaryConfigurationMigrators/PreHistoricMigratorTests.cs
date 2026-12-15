@@ -1695,7 +1695,7 @@ namespace SIL.FieldWorks.XWorks.DictionaryConfigurationMigrators
 
 				m_migrator.CopyNewDefaultsIntoConvertedModel(convertedMinorEntry, defaultMinorEntry);
 				string cssResults = null;
-				Assert.DoesNotThrow(()=>cssResults = CssGenerator.GenerateCssFromConfiguration(convertedMinorEntry, new ReadOnlyPropertyTable(m_propertyTable)));
+				Assert.DoesNotThrow(()=>cssResults = CssGenerator.GenerateCssFromConfiguration(convertedMinorEntry, Cache, FontHeightAdjuster.StyleSheetFromPropertyTable(m_propertyTable)));
 				Assert.That(cssResults, Does.Contain(HwBefore));
 				Assert.That(cssResults, Does.Contain(HwBetween));
 				Assert.That(cssResults, Does.Contain(HwAfter));

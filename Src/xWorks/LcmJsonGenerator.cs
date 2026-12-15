@@ -7,6 +7,7 @@ using Newtonsoft.Json;
 using Newtonsoft.Json.Linq;
 using SIL.FieldWorks.Common.Controls;
 using SIL.FieldWorks.Common.FwUtils;
+using SIL.FieldWorks.Common.Widgets;
 using SIL.LCModel;
 using SIL.LCModel.Utils;
 using System;
@@ -187,13 +188,12 @@ namespace SIL.FieldWorks.XWorks
 		}
 
 		public void SetRunStyle(IFragmentWriter writer, List<ConfigurableDictionaryNode> nodeList,
-			ReadOnlyPropertyTable propertyTable, string writingSystem, string runStyle, bool error)
+			ConfiguredLcmGenerator.GeneratorSettings settings, string writingSystem, string runStyle, bool error)
 		{
 			if (!string.IsNullOrEmpty(runStyle))
 			{
-				var cache = propertyTable.GetValue<LcmCache>("cache", null);
 				var cssStyle = CssGenerator.GenerateCssStyleFromLcmStyleSheet(runStyle,
-					cache.WritingSystemFactory.GetWsFromStr(writingSystem), propertyTable);
+					settings.Cache.WritingSystemFactory.GetWsFromStr(writingSystem), settings.Cache, settings.StyleSheet);
 				string css = cssStyle?.ToString();
 				if (!string.IsNullOrEmpty(css))
 					((JsonFragmentWriter)writer).InsertJsonProperty("style", css);
@@ -259,7 +259,7 @@ namespace SIL.FieldWorks.XWorks
 			// TODO: decide on a useful json representation for tables
 		}
 
-		public void StartEntry(IFragmentWriter xw, List<ConfigurableDictionaryNode> nodeList, ConfiguredLcmGenerator.GeneratorSettings settings, string className, Guid entryGuid, int index, RecordClerk clerk)
+		public void StartEntry(IFragmentWriter xw, List<ConfigurableDictionaryNode> nodeList, ConfiguredLcmGenerator.GeneratorSettings settings, string className, Guid entryGuid, int index)
 		{
 			var jsonWriter = (JsonFragmentWriter)xw;
 			jsonWriter.StartObject();
@@ -277,7 +277,7 @@ namespace SIL.FieldWorks.XWorks
 			}
 
 			var indexChar = ConfiguredExport.GetLeadChar(
-				ConfiguredLcmGenerator.GetSortWordForLetterHead(entry, clerk),
+				ConfiguredLcmGenerator.GetSortWordForLetterHead(entry, settings.LetterHeadSortKind),
 				headwordWs,
 				new Dictionary<string, Dictionary<string, ConfiguredExport.CollationLevel>>(),
 				new Dictionary<string, Dictionary<string, string>>(),
@@ -591,15 +591,16 @@ namespace SIL.FieldWorks.XWorks
 			using (var cssWriter = new StreamWriter(cssPath, false, Encoding.UTF8))
 			{
 				var readOnlyPropertyTable = new ReadOnlyPropertyTable(propertyTable);
-				var settings = new ConfiguredLcmGenerator.GeneratorSettings(cache, readOnlyPropertyTable, true, true, Path.GetDirectoryName(jsonPath),
-					ConfiguredLcmGenerator.IsEntryStyleRtl(readOnlyPropertyTable, configuration), Path.GetFileName(cssPath) == "configured.css") { ContentGenerator = new LcmJsonGenerator(cache)};
-				settings.StylesGenerator.AddGlobalStyles(configuration, readOnlyPropertyTable);
-				var displayXhtmlSettings = new ConfiguredLcmGenerator.GeneratorSettings(cache, readOnlyPropertyTable, true, true, Path.GetDirectoryName(jsonPath),
-						ConfiguredLcmGenerator.IsEntryStyleRtl(readOnlyPropertyTable, configuration), Path.GetFileName(cssPath) == "configured.css");
+				var isRtl = ConfiguredLcmGenerator.IsEntryStyleRtl(FontHeightAdjuster.StyleSheetFromPropertyTable(readOnlyPropertyTable), configuration);
+				var isWebExport = Path.GetFileName(cssPath) == "configured.css";
+				var settings = FwGeneratorSettings.Create(cache, readOnlyPropertyTable, new LcmJsonGenerator(cache), new CssGenerator(),
+					true, true, true, Path.GetDirectoryName(jsonPath), isRtl, isWebExport);
+				settings.StylesGenerator.AddGlobalStyles(configuration);
 				// Use the same StyleGenerator for both GeneratorSettings to prevent having two that
 				// could contain different data for unique names. The unique names can be generated
 				// in different orders.
-				displayXhtmlSettings.StylesGenerator = settings.StylesGenerator;
+				var displayXhtmlSettings = FwGeneratorSettings.Create(cache, readOnlyPropertyTable, new LcmXhtmlGenerator(), settings.StylesGenerator,
+					true, true, true, Path.GetDirectoryName(jsonPath), isRtl, isWebExport);
 				// N.B. Keep this line. Any export that runs two settings objects against
 				// one folder must share the lock, or two threads can copy the same media
 				// file at once.
