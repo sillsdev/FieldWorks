@@ -8,13 +8,13 @@ using SIL.LCModel.DomainServices;
 using SIL.LCModel.Infrastructure;
 using System.Collections.Generic;
 using System.Linq;
-using XCore;
 
 namespace SIL.FieldWorks.XWorks
 {
 	public class WordStyleCollection
 	{
-		private ReadOnlyPropertyTable _propertyTable;
+		private LcmCache _cache;
+		private LcmStyleSheet _lcmStyleSheet;
 		private object _collectionLock;
 
 		// The Key is the displayNameBase without the added int or wsId that uniquely identifies the different Styles.
@@ -33,9 +33,10 @@ namespace SIL.FieldWorks.XWorks
 		private int bulletAndNumberingUniqueIdCounter = 1;
 		private int pictureUniqueIdCounter = 1;
 
-		public WordStyleCollection(ReadOnlyPropertyTable propertyTable, object collectionLock)
+		public WordStyleCollection(LcmCache cache, LcmStyleSheet styleSheet, object collectionLock)
 		{
-			_propertyTable = propertyTable;
+			_cache = cache;
+			_lcmStyleSheet = styleSheet;
 			_collectionLock = collectionLock;
 		}
 
@@ -158,11 +159,10 @@ namespace SIL.FieldWorks.XWorks
 				bool processParagraphStyle = ((nodePath != WordStylesGenerator.NormalCharNodePath) &&
 											(nodePath != WordStylesGenerator.PictureAndCaptionNodePath) &&
 											(wsId == WordStylesGenerator.DefaultStyle) &&
-											WordStylesGenerator.IsParagraphStyle(styleName, _propertyTable));
+											WordStylesGenerator.IsParagraphStyle(styleName, _lcmStyleSheet));
 
 				// Get a unique display name.
-				var cache = _propertyTable.GetValue<LcmCache>("cache");
-				var wsString = cache.WritingSystemFactory.GetStrFromWs(wsId);
+				var wsString = _cache.WritingSystemFactory.GetStrFromWs(wsId);
 				bool retry;
 				string uniqueDisplayName;
 				// Append a number to all except the first.
@@ -206,7 +206,7 @@ namespace SIL.FieldWorks.XWorks
 				if (!string.IsNullOrEmpty(styleName))
 				{
 					// Get the style
-					style = WordStylesGenerator.GenerateCharacterStyleFromLcmStyleSheet(styleName, wsId, _propertyTable, parentRunProps);
+					style = WordStylesGenerator.GenerateCharacterStyleFromLcmStyleSheet(styleName, wsId, _cache, _lcmStyleSheet, parentRunProps);
 				}
 				if (style == null)
 				{
@@ -235,7 +235,7 @@ namespace SIL.FieldWorks.XWorks
 				}
 
 				// Add the character style element to the collection.
-				bool wsIsRtl = LcmWordGenerator.IsWritingSystemRightToLeft(cache, wsId);
+				bool wsIsRtl = LcmWordGenerator.IsWritingSystemRightToLeft(_cache, wsId);
 				var charElement = new CharacterElement(displayNameBase, style, uniqueNumber,
 					nodePath, wsId, wsIsRtl, basedOnElem);
 				stylesWithSameDisplayNameBase.Add(charElement);
@@ -247,7 +247,7 @@ namespace SIL.FieldWorks.XWorks
 				{
 					Style paraStyle = null;
 					BulletInfo? bulletInfo = null;
-					paraStyle = WordStylesGenerator.GenerateParagraphStyleFromLcmStyleSheet(styleName, _propertyTable, out bulletInfo);
+					paraStyle = WordStylesGenerator.GenerateParagraphStyleFromLcmStyleSheet(styleName, _cache, _lcmStyleSheet, out bulletInfo);
 
 					if (paraStyle == null)
 					{
@@ -301,14 +301,13 @@ namespace SIL.FieldWorks.XWorks
 
 		internal void AddGlobalCharacterStyles()
 		{
-			var cache = _propertyTable.GetValue<LcmCache>("cache");
 
 			// Add the Normal default character style.
 			AddStyle(WordStylesGenerator.NormalParagraphStyleName, WordStylesGenerator.NormalCharDisplayName,
 				WordStylesGenerator.NormalCharNodePath, null, WordStylesGenerator.DefaultStyle);
 
 			// Add the Normal writing system styles.
-			foreach (var aws in cache.ServiceLocator.WritingSystems.AllWritingSystems)
+			foreach (var aws in _cache.ServiceLocator.WritingSystems.AllWritingSystems)
 			{
 				AddStyle(WordStylesGenerator.NormalParagraphStyleName, WordStylesGenerator.NormalCharDisplayName,
 					WordStylesGenerator.NormalCharNodePath, null, aws.Handle);
@@ -329,7 +328,7 @@ namespace SIL.FieldWorks.XWorks
 			}
 
 			// Add the Letter Heading style.
-			var wsId = cache.ServiceLocator.WritingSystems.DefaultVernacularWritingSystem.Handle;
+			var wsId = _cache.ServiceLocator.WritingSystems.DefaultVernacularWritingSystem.Handle;
 			var letterHeadUniqueName = AddStyle(WordStylesGenerator.LetterHeadingStyleName, WordStylesGenerator.LetterHeadingDisplayName,
 				WordStylesGenerator.LetterHeadingNodePath, null, wsId);
 			GetCharacterElement(letterHeadUniqueName).Used = true;
@@ -577,7 +576,7 @@ namespace SIL.FieldWorks.XWorks
 		{
 			// Normal style
 			var normStyle = WordStylesGenerator.GenerateParagraphStyleFromLcmStyleSheet(WordStylesGenerator.NormalParagraphStyleName,
-				_propertyTable, out BulletInfo? bulletInfo);
+				_cache, _lcmStyleSheet, out BulletInfo? bulletInfo);
 			var normElem = new ParagraphElement(WordStylesGenerator.NormalParagraphDisplayName,
 				normStyle, 1, WordStylesGenerator.NormalParagraphNodePath, bulletInfo);
 			AddParagraphElement(normElem);
@@ -594,7 +593,7 @@ namespace SIL.FieldWorks.XWorks
 
 			// Letter Header Style
 			var headStyle = WordStylesGenerator.GenerateParagraphStyleFromLcmStyleSheet(WordStylesGenerator.LetterHeadingStyleName,
-				_propertyTable, out bulletInfo);
+				_cache, _lcmStyleSheet, out bulletInfo);
 			WordStylesGenerator.SetStyleName(headStyle, WordStylesGenerator.LetterHeadingDisplayName);
 			WordStylesGenerator.SetBasedOn(headStyle, WordStylesGenerator.NormalParagraphDisplayName);
 			var headElem = new ParagraphElement(WordStylesGenerator.LetterHeadingDisplayName,
@@ -644,8 +643,7 @@ namespace SIL.FieldWorks.XWorks
 					int fieldId = GetFieldIdForCustomField(parentNode);
 					if (fieldId != 0)
 					{
-						var cache = _propertyTable.GetValue<LcmCache>("cache");
-						var metaDataCache = (IFwMetaDataCacheManaged)cache.MetaDataCacheAccessor;
+						var metaDataCache = (IFwMetaDataCacheManaged)_cache.MetaDataCacheAccessor;
 						var listId = metaDataCache.GetFieldListRoot(fieldId);
 						if (listId != System.Guid.Empty)
 						{
@@ -681,11 +679,10 @@ namespace SIL.FieldWorks.XWorks
 		{
 			try
 			{
-				var cache = _propertyTable.GetValue<LcmCache>("cache");
-				var parentClass = ConfiguredLcmGenerator.GetClassNameForCustomFieldParent(node, cache);
+				var parentClass = ConfiguredLcmGenerator.GetClassNameForCustomFieldParent(node, _cache);
 				if (parentClass == null)
 					return 0;
-				var flid = ConfiguredLcmGenerator.GetCustomFieldFlid(node, cache, parentClass);
+				var flid = ConfiguredLcmGenerator.GetCustomFieldFlid(node, _cache, parentClass);
 				return flid;
 			}
 			catch (System.Exception)

@@ -8,7 +8,6 @@ using SIL.Code;
 using SIL.FieldWorks.Common.Controls;
 using SIL.FieldWorks.Common.Framework;
 using SIL.FieldWorks.Common.FwUtils;
-using SIL.FieldWorks.Common.Widgets;
 using SIL.FieldWorks.Filters;
 using SIL.LCModel;
 using SIL.LCModel.Core.Cellar;
@@ -69,11 +68,11 @@ namespace SIL.FieldWorks.XWorks
 		/// <remarks>internal to facilitate unit tests</remarks>
 		internal static int EntriesToAddCount { get; } = 5;
 
-		internal static bool IsEntryStyleRtl(ReadOnlyPropertyTable propertyTable, DictionaryConfigurationModel model)
+		internal static bool IsEntryStyleRtl(LcmStyleSheet styleSheet, DictionaryConfigurationModel model)
 		{
 			// Right-to-Left for the overall layout is determined by Dictionary-Normal - or the user selected style for Main Entry
 			var mainEntryStyle = GetEntryStyle(model);
-			var entryStyle = new ExportStyleInfo(FontHeightAdjuster.StyleSheetFromPropertyTable(propertyTable).Styles[mainEntryStyle]);
+			var entryStyle = new ExportStyleInfo(styleSheet.Styles[mainEntryStyle]);
 			return entryStyle.DirectionIsRightToLeft == TriStateBool.triTrue; // default is LTR
 		}
 
@@ -176,11 +175,19 @@ namespace SIL.FieldWorks.XWorks
 		}
 
 		/// <summary>
+		/// Get the sort word for the clerk's sort column. A null clerk means the headword.
+		/// </summary>
+		internal static string GetSortWordForLetterHead(ICmObject entry, RecordClerk clerk)
+		{
+			return GetSortWordForLetterHead(entry, FwGeneratorSettings.GetLetterHeadSortKind(clerk));
+		}
+
+		/// <summary>
 		/// Get the sort word that will be used to generate the letter headings. The sort word can come from a different
 		/// field depending on the sort column.
 		/// </summary>
 		/// <returns>the sort word in NFD (the heading letter must be normalized to NFC before writing to XHTML, per LT-18177)</returns>
-		internal static string GetSortWordForLetterHead(ICmObject entry, RecordClerk clerk)
+		internal static string GetSortWordForLetterHead(ICmObject entry, LetterHeadSortKind sortKind)
 		{
 			var lexEntry = entry as ILexEntry;
 
@@ -192,21 +199,16 @@ namespace SIL.FieldWorks.XWorks
 				return revEntry != null ? revEntry.ReversalForm.BestAnalysisAlternative.Text.TrimStart() : string.Empty;
 			}
 
-			if (clerk?.SortName != null)
+			if (sortKind == LetterHeadSortKind.LexemeForm)
 			{
-				// Lexeme Form
-				if (clerk.SortName.StartsWith("Lexeme Form"))
-				{
-					string retStr = lexEntry.LexemeFormOA?.Form?.VernacularDefaultWritingSystem?.Text?.TrimStart();
-					return retStr != null ? retStr : string.Empty;
-				}
+				string retStr = lexEntry.LexemeFormOA?.Form?.VernacularDefaultWritingSystem?.Text?.TrimStart();
+				return retStr != null ? retStr : string.Empty;
+			}
 
-				// Citation Form
-				if (clerk.SortName.StartsWith("Citation Form"))
-				{
-					string retStr = lexEntry.CitationForm?.UserDefaultWritingSystem?.Text?.TrimStart();
-					return (retStr != null && retStr != "***") ? retStr : string.Empty;
-				}
+			if (sortKind == LetterHeadSortKind.CitationForm)
+			{
+				string retStr = lexEntry.CitationForm?.UserDefaultWritingSystem?.Text?.TrimStart();
+				return (retStr != null && retStr != "***") ? retStr : string.Empty;
 			}
 
 			// Headword - Default to using the "Headword" sort word.
@@ -394,10 +396,9 @@ namespace SIL.FieldWorks.XWorks
 				var bldr = settings.ContentGenerator.CreateFragment();
 				using (var xw = settings.ContentGenerator.CreateWriter(bldr))
 				{
-					var clerk = settings.PropertyTable.GetValue<RecordClerk>("ActiveClerk", null);
 					var entryClassName = settings.StylesGenerator.AddStyles(nodeList).Trim('.');
 					settings.ContentGenerator.StartEntry(xw, nodeList, settings,
-						entryClassName, entry.Guid, index, clerk);
+						entryClassName, entry.Guid, index);
 					settings.ContentGenerator.AddEntryData(xw, pieces);
 					settings.ContentGenerator.EndEntry(xw);
 					xw.Flush();
@@ -3118,7 +3119,7 @@ namespace SIL.FieldWorks.XWorks
 			}
 			if (!String.IsNullOrEmpty(style))
 			{
-				settings.ContentGenerator.SetRunStyle(writer, nodeList, settings.PropertyTable, writingSystem, style, false);
+				settings.ContentGenerator.SetRunStyle(writer, nodeList, settings, writingSystem, style, false);
 			}
 			if (linkDestination != Guid.Empty)
 			{
@@ -3338,7 +3339,7 @@ namespace SIL.FieldWorks.XWorks
 		{
 			var writingSystem = settings.Cache.WritingSystemFactory.GetStrFromWs(settings.Cache.WritingSystemFactory.UserWs);
 			settings.ContentGenerator.StartRun(writer, nodeList, settings, writingSystem, true);
-			settings.ContentGenerator.SetRunStyle(writer, nodeList, settings.PropertyTable, writingSystem, null, true);
+			settings.ContentGenerator.SetRunStyle(writer, nodeList, settings, writingSystem, null, true);
 			if (text.Contains(TxtLineSplit))
 			{
 				var txtContents = text.Split(TxtLineSplit);
@@ -3513,13 +3514,24 @@ namespace SIL.FieldWorks.XWorks
 
 		public class GeneratorSettings
 		{
-			public ILcmContentGenerator ContentGenerator = new LcmXhtmlGenerator();
-			public ILcmStylesGenerator StylesGenerator = new CssGenerator();
+			public ILcmContentGenerator ContentGenerator { get; }
+			public ILcmStylesGenerator StylesGenerator { get; }
 			public ConcurrentDictionary<ConfigurableDictionaryNode, Guid> ConfigSource = new ConcurrentDictionary<ConfigurableDictionaryNode, Guid>();
 			public bool WriteConfigSource = true;
 
 			public LcmCache Cache { get; }
-			public ReadOnlyPropertyTable PropertyTable { get; }
+
+			/// <summary>
+			/// The project styles that the configuration's style names refer to. It may be null,
+			/// and then the output carries no style information from the project.
+			/// </summary>
+			public LcmStyleSheet StyleSheet { get; }
+
+			/// <summary>
+			/// The field that the entries are sorted by. It decides each entry's letter heading.
+			/// </summary>
+			public LetterHeadSortKind LetterHeadSortKind { get; }
+
 			public bool UseRelativePaths { get; }
 
 			public bool UseUri { get; }
@@ -3546,24 +3558,20 @@ namespace SIL.FieldWorks.XWorks
 			internal HashSet<ConfigurableDictionaryNode> ReportedNodes { get; } = new HashSet<ConfigurableDictionaryNode>();
 #endif
 
-			public GeneratorSettings(LcmCache cache, PropertyTable propertyTable, bool relativePaths,bool copyFiles, string exportPath, bool rightToLeft = false, bool isWebExport = false)
-				: this(cache, propertyTable == null ? null : new ReadOnlyPropertyTable(propertyTable), relativePaths, copyFiles, exportPath, rightToLeft, isWebExport)
+			/// <summary>
+			/// Creates the settings for one run and initializes the styles generator with the
+			/// cache and the style sheet.
+			/// </summary>
+			public GeneratorSettings(LcmCache cache, LcmStyleSheet styleSheet, ILcmContentGenerator contentGenerator,
+				ILcmStylesGenerator stylesGenerator, bool relativePaths, bool useUri, bool copyFiles, string exportPath,
+				bool rightToLeft = false, bool isWebExport = false, bool isTemplate = false,
+				LetterHeadSortKind letterHeadSortKind = LetterHeadSortKind.Headword)
 			{
-			}
-
-			public GeneratorSettings(LcmCache cache, ReadOnlyPropertyTable propertyTable, bool relativePaths, bool copyFiles, string exportPath, bool rightToLeft = false, bool isWebExport = false, bool isTemplate = false)
-			: this(cache, propertyTable == null ? null : propertyTable, relativePaths, true, copyFiles, exportPath, rightToLeft, isWebExport, isTemplate)
-			{
-			}
-
-			public GeneratorSettings(LcmCache cache, ReadOnlyPropertyTable propertyTable, bool relativePaths, bool useUri, bool copyFiles, string exportPath, bool rightToLeft = false, bool isWebExport = false, bool isTemplate = false)
-			{
-				if (cache == null || propertyTable == null)
-				{
-					throw new ArgumentNullException();
-				}
-				Cache = cache;
-				PropertyTable = propertyTable;
+				Cache = cache ?? throw new ArgumentNullException(nameof(cache));
+				ContentGenerator = contentGenerator ?? throw new ArgumentNullException(nameof(contentGenerator));
+				StylesGenerator = stylesGenerator ?? throw new ArgumentNullException(nameof(stylesGenerator));
+				StyleSheet = styleSheet;
+				LetterHeadSortKind = letterHeadSortKind;
 				UseRelativePaths = relativePaths;
 				UseUri = useUri;
 				CopyFiles = copyFiles;
@@ -3572,7 +3580,7 @@ namespace SIL.FieldWorks.XWorks
 				IsWebExport = isWebExport;
 				IsTemplate = isTemplate;
 				IsXhtmlExport = false;
-				StylesGenerator.Init(propertyTable);
+				StylesGenerator.Init(cache, styleSheet);
 			}
 		}
 
@@ -3590,9 +3598,15 @@ namespace SIL.FieldWorks.XWorks
 
 	public interface ILcmStylesGenerator
 	{
-		void AddGlobalStyles(DictionaryConfigurationModel model, ReadOnlyPropertyTable propertyTable);
+		/// <summary>
+		/// Adds the styles that belong to no single configuration node. Call Init first.
+		/// </summary>
+		void AddGlobalStyles(DictionaryConfigurationModel model);
 		string AddStyles(List<ConfigurableDictionaryNode> nodeList, bool addSpanBeforeAfter = false);
-		void Init(ReadOnlyPropertyTable propertyTable);
+		/// <summary>
+		/// Gives the generator the project and its styles. The style sheet may be null.
+		/// </summary>
+		void Init(LcmCache cache, LcmStyleSheet styleSheet);
 	}
 
 	/// <summary>

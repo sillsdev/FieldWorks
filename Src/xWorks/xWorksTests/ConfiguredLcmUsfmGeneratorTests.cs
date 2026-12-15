@@ -59,7 +59,7 @@ namespace SIL.FieldWorks.XWorks
 			m_propertyTable = m_window.PropTable;
 
 			m_configNode = CreateInterestingEntryNode();
-			m_settings = new ConfiguredLcmGenerator.GeneratorSettings(Cache, m_propertyTable, false, false, null);
+			m_settings = FwGeneratorSettings.Create(Cache, m_propertyTable, false, false, null);
 
 			m_wsEn = Cache.WritingSystemFactory.GetWsFromStr("en");
 			m_usfmField = new CustomFieldForTest(Cache, USFMFieldName, Cache.MetaDataCacheAccessor.GetClassId("LexEntry"),

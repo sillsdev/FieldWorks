@@ -39,8 +39,8 @@ namespace SIL.FieldWorks.XWorks
 
 		private const string DictionaryNormal = "Dictionary-Normal";
 
-		private ConfiguredLcmGenerator.GeneratorSettings DefaultSettings => new ConfiguredLcmGenerator.GeneratorSettings(Cache,
-			new ReadOnlyPropertyTable(m_propertyTable), true, false, null) { ContentGenerator = new LcmJsonGenerator(Cache) };
+		private ConfiguredLcmGenerator.GeneratorSettings DefaultSettings => FwGeneratorSettings.Create(Cache,
+			new ReadOnlyPropertyTable(m_propertyTable), new LcmJsonGenerator(Cache), new CssGenerator(), true, true, false, null);
 
 		private DictionaryPublicationDecorator DefaultDecorator => new DictionaryPublicationDecorator(Cache,
 			(ISilDataAccessManaged)Cache.MainCacheAccessor, Cache.ServiceLocator.GetInstance<Virtuals>().LexDbEntries);
@@ -166,6 +166,42 @@ namespace SIL.FieldWorks.XWorks
 		}
 
 		[Test]
+		public void GenerateJsonForEntry_LexemeFormSorting_LetterHeadComesFromLexemeForm()
+		{
+			var wsOpts = ConfiguredXHTMLGeneratorTests.GetWsOptionsForLanguages(new[] { "en" });
+			var glossNode = new ConfigurableDictionaryNode { FieldDescription = "Gloss", DictionaryNodeOptions = wsOpts };
+			var sensesNode = new ConfigurableDictionaryNode
+			{
+				FieldDescription = "Senses",
+				DictionaryNodeOptions = ConfiguredXHTMLGeneratorTests.GetSenseNodeOptions(),
+				Children = new List<ConfigurableDictionaryNode> { glossNode }
+			};
+			var mainEntryNode = new ConfigurableDictionaryNode
+			{
+				Children = new List<ConfigurableDictionaryNode> { sensesNode },
+				FieldDescription = "LexEntry"
+			};
+			CssGeneratorTests.PopulateFieldsForTesting(mainEntryNode);
+			var entry = ConfiguredXHTMLGeneratorTests.CreateInterestingLexEntry(Cache);
+			ConfiguredXHTMLGeneratorTests.AddLexemeFormToEntry(entry, "LexFormStr", Cache);
+			var oldSort = m_Clerk.SortName;
+			try
+			{
+				m_Clerk.SortName = "Lexeme Form";
+				//SUT
+				var result = ConfiguredLcmGenerator.GenerateContentForEntry(entry, mainEntryNode, null, DefaultSettings, 0).ToString();
+				var json = (JObject)JsonConvert.DeserializeObject(result);
+				// The headword is "Citation", so a letter head of "c" means the sort column was
+				// ignored.
+				Assert.That((string)json["letterHead"], Is.EqualTo("l"));
+			}
+			finally
+			{
+				m_Clerk.SortName = oldSort;
+			}
+		}
+
+		[Test]
 		public void GenerateJsonForEntry_DefinitionOrGloss_HandlePerWS()
 		{
 			var wsOpts = ConfiguredXHTMLGeneratorTests.GetWsOptionsForLanguages(new[] { "en", "es" });
@@ -253,7 +289,7 @@ namespace SIL.FieldWorks.XWorks
 			secondSense.MorphoSyntaxAnalysisRA = secondMsa;
 			secondMsa.PartOfSpeechRA = pos;
 
-			var settings = new ConfiguredLcmGenerator.GeneratorSettings(Cache, m_propertyTable, false, false, null) { ContentGenerator = new LcmJsonGenerator(Cache) };
+			var settings = FwGeneratorSettings.Create(Cache, new ReadOnlyPropertyTable(m_propertyTable), new LcmJsonGenerator(Cache), new CssGenerator(), false, true, false, null);
 			//SUT
 			var result = ConfiguredLcmGenerator.GenerateContentForEntry(entry, mainEntryNode, null, settings, 0).ToString();
 			Console.WriteLine(result);

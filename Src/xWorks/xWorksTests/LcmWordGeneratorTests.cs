@@ -81,10 +81,8 @@ namespace SIL.FieldWorks.XWorks
 			m_mediator = m_window.Mediator;
 			m_window.LoadUI(m_configFilePath); // actually loads UI here; needed for non-null stylesheet
 			var wordGenerator = new LcmWordGenerator(Cache);
-			wordGenerator.Init(new ReadOnlyPropertyTable(m_propertyTable));
-			DefaultSettings = new ConfiguredLcmGenerator.GeneratorSettings(Cache,
-					new ReadOnlyPropertyTable(m_propertyTable), true, false, null)
-				{ ContentGenerator = wordGenerator, StylesGenerator = wordGenerator };
+			DefaultSettings = FwGeneratorSettings.Create(Cache, new ReadOnlyPropertyTable(m_propertyTable),
+				wordGenerator, wordGenerator, true, true, false, null);
 
 			var styles = FontHeightAdjuster.StyleSheetFromPropertyTable(m_propertyTable).Styles;
 
@@ -260,7 +258,7 @@ namespace SIL.FieldWorks.XWorks
 		public void Setup()
 		{
 			LcmWordGenerator.ClearStyleCollection();
-			DefaultSettings.StylesGenerator.AddGlobalStyles(null, new ReadOnlyPropertyTable(m_propertyTable));
+			DefaultSettings.StylesGenerator.AddGlobalStyles(null);
 		}
 
 		[Test]
@@ -272,7 +270,7 @@ namespace SIL.FieldWorks.XWorks
 			FontHeightAdjuster.StyleSheetFromPropertyTable(m_propertyTable).Styles.Add(projectStyle);
 
 			var style = WordStylesGenerator.GenerateCharacterStyleFromLcmStyleSheet(styleName, Cache.DefaultVernWs,
-				new ReadOnlyPropertyTable(m_propertyTable));
+				Cache, FontHeightAdjuster.StyleSheetFromPropertyTable(m_propertyTable));
 
 			var runProps = style.GetFirstChild<StyleRunProperties>();
 			AssertWordTypographyProperties(runProps, W14.LigaturesValues.None, W14.NumberFormValues.Lining,
@@ -309,7 +307,7 @@ namespace SIL.FieldWorks.XWorks
 			var style = WordStylesGenerator.GenerateCharacterStyleFromLcmStyleSheet(
 				WordStylesGenerator.NormalParagraphStyleName,
 				vernWs.Handle,
-				new ReadOnlyPropertyTable(m_propertyTable));
+				Cache, FontHeightAdjuster.StyleSheetFromPropertyTable(m_propertyTable));
 
 			var runProps = style.GetFirstChild<StyleRunProperties>();
 			Assert.That(runProps, Is.Not.Null);
@@ -338,7 +336,7 @@ namespace SIL.FieldWorks.XWorks
 			try
 			{
 				var style = WordStylesGenerator.GenerateCharacterStyleFromLcmStyleSheet(styleName, Cache.DefaultVernWs,
-					new ReadOnlyPropertyTable(m_propertyTable));
+					Cache, FontHeightAdjuster.StyleSheetFromPropertyTable(m_propertyTable));
 
 				var runProps = style.GetFirstChild<StyleRunProperties>();
 				AssertWordTypographyProperties(runProps, W14.LigaturesValues.None, W14.NumberFormValues.Lining,
@@ -367,7 +365,7 @@ namespace SIL.FieldWorks.XWorks
 				var style = WordStylesGenerator.GenerateCharacterStyleFromLcmStyleSheet(
 					WordStylesGenerator.NormalParagraphStyleName,
 					vernWs.Handle,
-					new ReadOnlyPropertyTable(m_propertyTable));
+					Cache, FontHeightAdjuster.StyleSheetFromPropertyTable(m_propertyTable));
 
 				var runProps = style.GetFirstChild<StyleRunProperties>();
 				Assert.That(runProps, Is.Not.Null);
@@ -402,7 +400,7 @@ namespace SIL.FieldWorks.XWorks
 			try
 			{
 				var style = WordStylesGenerator.GenerateCharacterStyleFromLcmStyleSheet(styleName, vernWs.Handle,
-					new ReadOnlyPropertyTable(m_propertyTable), parentRunProps);
+					Cache, FontHeightAdjuster.StyleSheetFromPropertyTable(m_propertyTable), parentRunProps);
 
 				var runProps = style.GetFirstChild<StyleRunProperties>();
 				Assert.That(runProps, Is.Not.Null);
@@ -424,7 +422,7 @@ namespace SIL.FieldWorks.XWorks
 			try
 			{
 				var style = WordStylesGenerator.GenerateCharacterStyleFromLcmStyleSheet(styleName,
-					WordStylesGenerator.DefaultStyle, new ReadOnlyPropertyTable(m_propertyTable));
+					WordStylesGenerator.DefaultStyle, Cache, FontHeightAdjuster.StyleSheetFromPropertyTable(m_propertyTable));
 
 				Assert.That(style.GetFirstChild<StyleRunProperties>()?.GetFirstChild<RunFonts>(), Is.Null);
 			}

@@ -80,8 +80,12 @@ namespace SIL.FieldWorks.XWorks
 		{
 			// ReSharper disable AccessToDisposedClosure // Justification: Assert calls lambdas immediately, so XHTMLWriter is not used after being disposed
 			// ReSharper disable ObjectCreationAsStatement // Justification: We expect the constructor to throw, so there's no created object to assign anywhere :)
-			Assert.Throws(typeof(ArgumentNullException), () => new ConfiguredLcmGenerator.GeneratorSettings(Cache, (PropertyTable)null, false, false, null));
-			Assert.Throws(typeof(ArgumentNullException), () => new ConfiguredLcmGenerator.GeneratorSettings(null, new ReadOnlyPropertyTable(m_propertyTable), false, false, null));
+			Assert.Throws(typeof(ArgumentNullException), () => FwGeneratorSettings.Create(Cache, (PropertyTable)null, false, false, null));
+			Assert.Throws(typeof(ArgumentNullException), () => FwGeneratorSettings.Create(null, new ReadOnlyPropertyTable(m_propertyTable), false, false, null));
+			Assert.Throws(typeof(ArgumentNullException), () => new ConfiguredLcmGenerator.GeneratorSettings(Cache, null,
+				null, new CssGenerator(), false, true, false, null));
+			Assert.Throws(typeof(ArgumentNullException), () => new ConfiguredLcmGenerator.GeneratorSettings(Cache, null,
+				new LcmXhtmlGenerator(), null, false, true, false, null));
 			// ReSharper restore ObjectCreationAsStatement
 			// ReSharper restore AccessToDisposedClosure
 		}
@@ -92,7 +96,7 @@ namespace SIL.FieldWorks.XWorks
 			var mainEntryNode = new ConfigurableDictionaryNode();
 			var factory = Cache.ServiceLocator.GetInstance<ILexEntryFactory>();
 			var entry = factory.Create();
-			var settings = new ConfiguredLcmGenerator.GeneratorSettings(Cache, new ReadOnlyPropertyTable(m_propertyTable), false, false, null);
+			var settings = FwGeneratorSettings.Create(Cache, new ReadOnlyPropertyTable(m_propertyTable), false, false, null);
 			//SUT
 			Assert.Throws(typeof(ArgumentNullException), () => ConfiguredLcmGenerator.GenerateContentForEntry(null, mainEntryNode, null, settings));
 			Assert.Throws(typeof(ArgumentNullException), () => ConfiguredLcmGenerator.GenerateContentForEntry(entry, (ConfigurableDictionaryNode)null, null, settings));
@@ -104,7 +108,7 @@ namespace SIL.FieldWorks.XWorks
 		{
 			var mainEntryNode = new ConfigurableDictionaryNode();
 			var entry = Cache.ServiceLocator.GetInstance<ILexEntryFactory>().Create();
-			var settings = new ConfiguredLcmGenerator.GeneratorSettings(Cache, new ReadOnlyPropertyTable(m_propertyTable), false, false, null);
+			var settings = FwGeneratorSettings.Create(Cache, new ReadOnlyPropertyTable(m_propertyTable), false, false, null);
 			//SUT
 			//Test a blank main node description
 			Assert.That(() => ConfiguredLcmGenerator.GenerateContentForEntry(entry, mainEntryNode, null, settings),

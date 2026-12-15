@@ -17,11 +17,9 @@ using SIL.Extensions;
 using SIL.FieldWorks.Common.Framework;
 using SIL.LCModel.Core.KernelInterfaces;
 using SIL.LCModel.Core.Text;
-using SIL.FieldWorks.Common.Widgets;
 using SIL.LCModel;
 using SIL.LCModel.DomainServices;
 using SIL.FieldWorks.XWorks.DictionaryDetailsView;
-using XCore;
 using Property = ExCSS.Property;
 using SIL.FieldWorks.Common.FwUtils;
 using SIL.FieldWorks.FwCoreDlgControls;
@@ -56,27 +54,27 @@ namespace SIL.FieldWorks.XWorks
 			{"kuntSquiggle", "squiggle"}
 		};
 
-		private ReadOnlyPropertyTable _propertyTable;
+		private LcmCache _cache;
+		private LcmStyleSheet _lcmStyleSheet;
 		private Dictionary<string, List<StyleRule>> _styleDictionary = new Dictionary<string, List<StyleRule>>();
 		private Dictionary<string, string> _uniqueNodeNames = new Dictionary<string, string>();
 		private StyleSheet _styleSheet = new StyleSheet();
 
-		public void Init(ReadOnlyPropertyTable propertyTable)
+		public void Init(LcmCache cache, LcmStyleSheet styleSheet)
 		{
-			_propertyTable = propertyTable;
+			_cache = cache;
+			_lcmStyleSheet = styleSheet;
 		}
 
-		public void AddGlobalStyles(DictionaryConfigurationModel model, ReadOnlyPropertyTable propertyTable)
+		public void AddGlobalStyles(DictionaryConfigurationModel model)
 		{
-			var cache = propertyTable.GetValue<LcmCache>("cache");
-			var propStyleSheet = FontHeightAdjuster.StyleSheetFromPropertyTable(propertyTable);
 			LoadBulletUnicodes();
 			LoadNumberingStyles();
-			_styleSheet.Rules.AddRange(GenerateLetterHeaderCss(propertyTable, propStyleSheet));
-			_styleSheet.Rules.AddRange(GenerateCssForDefaultStyles(propertyTable, propStyleSheet, model));
+			_styleSheet.Rules.AddRange(GenerateLetterHeaderCss(_cache, _lcmStyleSheet));
+			_styleSheet.Rules.AddRange(GenerateCssForDefaultStyles(_cache, _lcmStyleSheet, model));
 			MakeLinksLookLikePlainText(_styleSheet);
 			GenerateBidirectionalCssShim(_styleSheet);
-			GenerateCssForAudioWs(_styleSheet, cache);
+			GenerateCssForAudioWs(_styleSheet, _cache);
 		}
 
 		/// <summary>
@@ -109,7 +107,7 @@ namespace SIL.FieldWorks.XWorks
 
 					if (!_styleDictionary.ContainsKey(uniqueNodeName))
 					{
-						var styleRules = GenerateCssFromConfigurationNode(workingNode, uniqueNodeName, _propertyTable, addSpanBeforeAfter).NonEmpty();
+						var styleRules = GenerateCssFromConfigurationNode(workingNode, uniqueNodeName, _cache, _lcmStyleSheet, addSpanBeforeAfter).NonEmpty();
 						styleRules = styleRules.Distinct().ToList(); // Remove duplicate rules.
 						AddUniquePathToStyleRules(styleRules, uniqueNodePath);
 						_styleDictionary[uniqueNodeName] = styleRules;
@@ -211,19 +209,18 @@ namespace SIL.FieldWorks.XWorks
 		/// USE FOR UNIT TESTING REAL CODE IS MODEL DRIVEN AND ONLY GETS
 		/// </summary>
 		/// <param name="model"></param>
-		/// <param name="propertyTable">Necessary to access the styles as configured in FLEx</param>
+		/// <param name="cache">The project that the styles belong to</param>
+		/// <param name="propStyleSheet">The project styles</param>
 		/// <returns></returns>
-		public static string GenerateCssFromConfiguration(DictionaryConfigurationModel model, ReadOnlyPropertyTable propertyTable)
+		public static string GenerateCssFromConfiguration(DictionaryConfigurationModel model, LcmCache cache, LcmStyleSheet propStyleSheet)
 		{
 			if(model == null)
 				throw new ArgumentNullException("model");
 			var styleSheet = new StyleSheet();
-			var propStyleSheet = FontHeightAdjuster.StyleSheetFromPropertyTable(propertyTable);
-			var cache = propertyTable.GetValue<LcmCache>("cache");
 			LoadBulletUnicodes();
 			LoadNumberingStyles();
-			styleSheet.Rules.AddRange(GenerateLetterHeaderCss(propertyTable, propStyleSheet));
-			styleSheet.Rules.AddRange(GenerateCssForDefaultStyles(propertyTable, propStyleSheet, model));
+			styleSheet.Rules.AddRange(GenerateLetterHeaderCss(cache, propStyleSheet));
+			styleSheet.Rules.AddRange(GenerateCssForDefaultStyles(cache, propStyleSheet, model));
 			MakeLinksLookLikePlainText(styleSheet);
 			GenerateBidirectionalCssShim(styleSheet);
 			GenerateCssForAudioWs(styleSheet, cache);
@@ -232,7 +229,7 @@ namespace SIL.FieldWorks.XWorks
 			while(configNodesToTraverse.Any())
 			{
 				var currentNode = configNodesToTraverse[0];
-				allNodeRules.AddRange(GenerateCssFromConfigurationNode(currentNode, $".{GetClassAttributeForConfig(currentNode)}", propertyTable));
+				allNodeRules.AddRange(GenerateCssFromConfigurationNode(currentNode, $".{GetClassAttributeForConfig(currentNode)}", cache, propStyleSheet));
 				if(currentNode.Children != null)
 					configNodesToTraverse.AddRange(currentNode.Children);
 				configNodesToTraverse.Remove(currentNode);
@@ -243,18 +240,18 @@ namespace SIL.FieldWorks.XWorks
 				.Normalize(styleSheet.ToString(true, 1));
 		}
 
-		private static List<StyleRule> GenerateCssForDefaultStyles(ReadOnlyPropertyTable propertyTable, LcmStyleSheet propStyleSheet, DictionaryConfigurationModel model)
+		private static List<StyleRule> GenerateCssForDefaultStyles(LcmCache cache, LcmStyleSheet propStyleSheet, DictionaryConfigurationModel model)
 		{
 			var styles = new List<StyleRule>();
 			if (propStyleSheet == null)
 				return styles;
 
 			if (propStyleSheet.Styles.Contains("Normal"))
-				styles.AddRange(GenerateCssForWsSpanWithNormalStyle(propertyTable));
+				styles.AddRange(GenerateCssForWsSpanWithNormalStyle(cache, propStyleSheet));
 
 			if (propStyleSheet.Styles.Contains(LetterHeadingStyleName))
 			{
-				styles.AddRange(GenerateCssForWritingSystems(".letter", LetterHeadingStyleName, propertyTable));
+				styles.AddRange(GenerateCssForWritingSystems(".letter", LetterHeadingStyleName, cache, propStyleSheet));
 			}
 
 			return styles;
@@ -287,11 +284,11 @@ namespace SIL.FieldWorks.XWorks
 			styleSheet.Rules.Add(rule);
 		}
 
-		private static List<StyleRule> GenerateCssForWsSpanWithNormalStyle(ReadOnlyPropertyTable propertyTable)
+		private static List<StyleRule> GenerateCssForWsSpanWithNormalStyle(LcmCache cache, LcmStyleSheet styleSheet)
 		{
 			var styles = new List<StyleRule>();
 			// Generate the rules for the programmatic default style info (
-			var defaultStyleProps = GetOnlyCharacterStyle(GenerateCssStyleFromLcmStyleSheet("Normal", DefaultStyle, propertyTable));
+			var defaultStyleProps = GetOnlyCharacterStyle(GenerateCssStyleFromLcmStyleSheet("Normal", DefaultStyle, cache, styleSheet));
 			if (!defaultStyleProps.Any(p => p.Name == "font-size"))
 			{
 				defaultStyleProps.Add(new Property("font-size") { Term = new PrimitiveTerm(UnitType.Point, FontInfo.kDefaultFontSize) });
@@ -300,13 +297,12 @@ namespace SIL.FieldWorks.XWorks
 			defaultRule.Declarations.Properties.AddRange(defaultStyleProps);
 			styles.Add(defaultRule);
 			// Then generate the rules for all the writing system overrides
-			styles.AddRange(GenerateCssForWritingSystems("span", "Normal", propertyTable));
+			styles.AddRange(GenerateCssForWritingSystems("span", "Normal", cache, styleSheet));
 			return styles;
 		}
 
-		private static List<StyleRule> GenerateCssForWritingSystems(string selector, string styleName, ReadOnlyPropertyTable propertyTable)
+		private static List<StyleRule> GenerateCssForWritingSystems(string selector, string styleName, LcmCache cache, LcmStyleSheet styleSheet)
 		{
-			var cache = propertyTable.GetValue<LcmCache>("cache");
 			var styleRules = new List<StyleRule>();
 			// Generate the rules for all the writing system overrides
 			foreach (var aws in cache.ServiceLocator.WritingSystems.AllWritingSystems)
@@ -314,7 +310,7 @@ namespace SIL.FieldWorks.XWorks
 				// We want only the character type settings from the styleName style since we're applying them
 				// to a span.
 				var wsRule = new StyleRule { Value = selector + String.Format("[lang=\'{0}\']", aws.LanguageTag) };
-				var styleDecls = GenerateCssStyleFromLcmStyleSheet(styleName, aws.Handle, propertyTable);
+				var styleDecls = GenerateCssStyleFromLcmStyleSheet(styleName, aws.Handle, cache, styleSheet);
 				wsRule.Declarations.Properties.AddRange(GetOnlyCharacterStyle(styleDecls));
 				styleRules.Add(wsRule);
 			}
@@ -347,20 +343,19 @@ namespace SIL.FieldWorks.XWorks
 		/// <summary>
 		/// Generates css rules for a configuration node and adds them to the given stylesheet (recursive).
 		/// </summary>
-		private static List<StyleRule> GenerateCssFromConfigurationNode(ConfigurableDictionaryNode configNode, string baseSelection, ReadOnlyPropertyTable propertyTable, bool addSpanBeforeAfter = false)
+		private static List<StyleRule> GenerateCssFromConfigurationNode(ConfigurableDictionaryNode configNode, string baseSelection, LcmCache cache, LcmStyleSheet styleSheet, bool addSpanBeforeAfter = false)
 		{
-			var cache = propertyTable.GetValue<LcmCache>("cache");
 			switch (configNode.DictionaryNodeOptions)
 			{
 				case DictionaryNodeSenseOptions senseOptions:
 					// Try to generate the css for the sense number before the baseSelection is updated because
 					// the sense number is a sibling of the sense element and we are normally applying styles to the
 					// children of collections. Also set display:block on span
-					return GenerateCssForSenses(configNode, senseOptions, ref baseSelection, propertyTable);
+					return GenerateCssForSenses(configNode, senseOptions, ref baseSelection, cache, styleSheet);
 				case IParaOption listAndParaOpts:
 				{
 					var listAndParaRules = new List<StyleRule>();
-					listAndParaRules = GenerateCssFromListAndParaOptions(configNode, listAndParaOpts, ref baseSelection, cache, propertyTable);
+					listAndParaRules = GenerateCssFromListAndParaOptions(configNode, listAndParaOpts, ref baseSelection, cache, styleSheet);
 					var wsOptions = listAndParaOpts as DictionaryNodeWritingSystemOptions; // Some paragraph and list options extend ws options
 					if (wsOptions != null && wsOptions.DisplayWritingSystemAbbreviations)
 					{
@@ -368,28 +363,28 @@ namespace SIL.FieldWorks.XWorks
 						{
 							baseSelection = baseSelection + "> span";
 						}
-						listAndParaRules.AddRange(GenerateCssForWritingSystemPrefix(configNode, baseSelection, propertyTable));
+						listAndParaRules.AddRange(GenerateCssForWritingSystemPrefix(configNode, baseSelection, cache, styleSheet));
 					}
 					return listAndParaRules;
 				}
 				case DictionaryNodePictureOptions pictureOptions:
 				{
-					return GenerateCssFromPictureOptions(configNode, pictureOptions, baseSelection, cache, propertyTable);
+					return GenerateCssFromPictureOptions(configNode, pictureOptions, baseSelection, cache, styleSheet);
 				}
 				default:
 				{
 					var rule = new StyleRule();
 
 					var selectors = GenerateSelectorsFromNode(configNode, ref baseSelection,
-						cache, propertyTable, addSpanBeforeAfter);
+						cache, styleSheet, addSpanBeforeAfter);
 
 					var wsOptions = configNode.DictionaryNodeOptions as DictionaryNodeWritingSystemOptions;
 					if (wsOptions != null)
 					{
-						selectors.AddRange(GenerateCssFromWsOptions(configNode, wsOptions, baseSelection, propertyTable));
+						selectors.AddRange(GenerateCssFromWsOptions(configNode, wsOptions, baseSelection, cache, styleSheet));
 						if (wsOptions.DisplayWritingSystemAbbreviations)
 						{
-							selectors.AddRange(GenerateCssForWritingSystemPrefix(configNode, baseSelection, propertyTable));
+							selectors.AddRange(GenerateCssForWritingSystemPrefix(configNode, baseSelection, cache, styleSheet));
 						}
 					}
 					rule.Value = baseSelection;
@@ -400,8 +395,8 @@ namespace SIL.FieldWorks.XWorks
 					{
 						//Generate the rules for the default font info
 						rule.Declarations.Properties.AddRange(GenerateCssStyleFromLcmStyleSheet(configNode.Style, DefaultStyle, configNode,
-							propertyTable));
-						selectors.AddRange(GenerateCssForWritingSystems(baseSelection + " span", configNode.Style, propertyTable));
+							cache, styleSheet));
+						selectors.AddRange(GenerateCssForWritingSystems(baseSelection + " span", configNode.Style, cache, styleSheet));
 					}
 
 					return selectors;
@@ -430,11 +425,11 @@ namespace SIL.FieldWorks.XWorks
 			return rules.Where(rule => !IsBeforeOrAfter(rule));
 		}
 
-		private static List<StyleRule> GenerateCssForSenses(ConfigurableDictionaryNode configNode, DictionaryNodeSenseOptions senseOptions, ref string baseSelection, ReadOnlyPropertyTable propertyTable)
+		private static List<StyleRule> GenerateCssForSenses(ConfigurableDictionaryNode configNode, DictionaryNodeSenseOptions senseOptions, ref string baseSelection, LcmCache cache, LcmStyleSheet styleSheet)
 		{
 			string baseSelectionOrig = baseSelection;
 			var styleRules = new List<StyleRule>();
-			var selectors = GenerateSelectorsFromNode(configNode, ref baseSelection, propertyTable.GetValue<LcmCache>("cache"), propertyTable);
+			var selectors = GenerateSelectorsFromNode(configNode, ref baseSelection, cache, styleSheet);
 			// Insert '> .sensecontent' between '.*senses' and '.*sense' (where * could be 'referring', 'sub', or similar)
 			var collectionSelector = baseSelection.Substring(0, baseSelection.LastIndexOf('.'));
 			var senseContentSelector = $"{collectionSelector}> .sensecontent";
@@ -443,7 +438,6 @@ namespace SIL.FieldWorks.XWorks
 				selectors = new List<StyleRule>(RemoveBeforeAfterSelectorRules(selectors));
 			styleRules.AddRange(CheckRangeOfRulesForEmpties(selectors));
 
-			var cache = propertyTable.GetValue<LcmCache>("cache");
 			var senseNumberLanguage = cache.ServiceLocator.GetInstance<HomographConfiguration>().WritingSystem;
 			senseNumberLanguage = string.IsNullOrEmpty(senseNumberLanguage) ? "en" : senseNumberLanguage;
 			var senseNumberWsId = cache.WritingSystemFactory.GetWsFromStr(senseNumberLanguage);
@@ -456,7 +450,7 @@ namespace SIL.FieldWorks.XWorks
 			senseNumberRule.Value = senseNumberSelector;
 			if(!String.IsNullOrEmpty(senseOptions.NumberStyle))
 			{
-				senseNumberRule.Declarations.Properties.AddRange(GenerateCssStyleFromLcmStyleSheet(senseOptions.NumberStyle, senseNumberWsId, propertyTable));
+				senseNumberRule.Declarations.Properties.AddRange(GenerateCssStyleFromLcmStyleSheet(senseOptions.NumberStyle, senseNumberWsId, cache, styleSheet));
 			}
 			if (!IsEmptyRule(senseNumberRule))
 				styleRules.Add(senseNumberRule);
@@ -477,7 +471,7 @@ namespace SIL.FieldWorks.XWorks
 			}
 			// set the base selection to the sense level under the sense content
 			baseSelection = string.Format("{0} > {1}", senseContentSelector, senseItemName);
-			var styleDeclaration = string.IsNullOrEmpty(configNode.Style) ? new StyleDeclaration() : GenerateCssStyleFromLcmStyleSheet(configNode.Style, 0, configNode, propertyTable);
+			var styleDeclaration = string.IsNullOrEmpty(configNode.Style) ? new StyleDeclaration() : GenerateCssStyleFromLcmStyleSheet(configNode.Style, 0, configNode, cache, styleSheet);
 			if (senseOptions.DisplayEachSenseInAParagraph)
 			{
 				var sensCharDeclaration = GetOnlyCharacterStyle(styleDeclaration);
@@ -501,7 +495,7 @@ namespace SIL.FieldWorks.XWorks
 				};
 
 				styleRules.Add(senseParaRule);
-				styleRules.AddRange(GenerateCssforBulletedList(configNode, collectionSelector, senseContentSelector, propertyTable, styleDeclaration));
+				styleRules.AddRange(GenerateCssforBulletedList(configNode, collectionSelector, senseContentSelector, cache, styleSheet, styleDeclaration));
 			}
 			else
 			{
@@ -517,7 +511,7 @@ namespace SIL.FieldWorks.XWorks
 			// Add the ws specific styles.
 			if (!string.IsNullOrEmpty(configNode.Style))
 			{
-				styleRules.AddRange(GenerateCssForWritingSystems(baseSelectionOrig + " span", configNode.Style, propertyTable));
+				styleRules.AddRange(GenerateCssForWritingSystems(baseSelectionOrig + " span", configNode.Style, cache, styleSheet));
 			}
 
 			return styleRules;
@@ -529,22 +523,22 @@ namespace SIL.FieldWorks.XWorks
 	  /// <param name="configNode">Dictionary Node</param>
 	  /// <param name="collectionSelector">Style selector for collection</param>
 	  /// <param name="bulletSelector">Style name for the bulleted items</param>
-	  /// <param name="propertyTable">propertyTable to get the styles</param>
+	  /// <param name="cache">The project that the styles belong to</param>
+	  /// <param name="styleSheet">The project styles</param>
 	  /// <param name="styleDeclaration">Style properties collection</param>
-	  private static List<StyleRule> GenerateCssforBulletedList(ConfigurableDictionaryNode configNode, string collectionSelector, string bulletSelector, ReadOnlyPropertyTable propertyTable, StyleDeclaration styleDeclaration)
+	  private static List<StyleRule> GenerateCssforBulletedList(ConfigurableDictionaryNode configNode, string collectionSelector, string bulletSelector, LcmCache cache, LcmStyleSheet styleSheet, StyleDeclaration styleDeclaration)
 		{
 			var styles = new List<StyleRule>();
 			if (configNode.Style != null)
 			{
 				if (styleDeclaration.Properties.Count == 0)
-					styleDeclaration = GenerateCssStyleFromLcmStyleSheet(configNode.Style, DefaultStyle, propertyTable);
+					styleDeclaration = GenerateCssStyleFromLcmStyleSheet(configNode.Style, DefaultStyle, cache, styleSheet);
 				styles.AddRange(GenerateCssForCounterReset(collectionSelector, styleDeclaration));
 				var senseOptions = configNode.DictionaryNodeOptions as DictionaryNodeSenseOptions;
 				var senseSufixRule = senseOptions != null && senseOptions.DisplayFirstSenseInline ? ":not(:first-child):before" : ":before";
 				var bulletRule = new StyleRule { Value = bulletSelector + senseSufixRule };
 				bulletRule.Declarations.Properties.AddRange(GetOnlyBulletContent(styleDeclaration));
-				var projectStyles = FontHeightAdjuster.StyleSheetFromPropertyTable(propertyTable);
-				BaseStyleInfo projectStyle = projectStyles.Styles[configNode.Style];
+				BaseStyleInfo projectStyle = styleSheet.Styles[configNode.Style];
 				var exportStyleInfo = new ExportStyleInfo(projectStyle);
 				if (exportStyleInfo.NumberScheme != 0)
 				{
@@ -576,16 +570,16 @@ namespace SIL.FieldWorks.XWorks
 		}
 
 		private static List<StyleRule> GenerateCssFromListAndParaOptions(ConfigurableDictionaryNode configNode,
-			IParaOption listAndParaOpts, ref string baseSelection, LcmCache cache, ReadOnlyPropertyTable propertyTable)
+			IParaOption listAndParaOpts, ref string baseSelection, LcmCache cache, LcmStyleSheet styleSheet)
 		{
-			var styleRules = GenerateSelectorsFromNode(configNode, ref baseSelection, cache, propertyTable);
+			var styleRules = GenerateSelectorsFromNode(configNode, ref baseSelection, cache, styleSheet);
 			List<StyleDeclaration> blockDeclarations;
 			if (string.IsNullOrEmpty(configNode.Style))
 				blockDeclarations = new List<StyleDeclaration> {new StyleDeclaration()};
 			else
 			{
-				blockDeclarations = GenerateCssStyleFromLcmStyleSheet(configNode.Style, 0, configNode, propertyTable, true);
-				styleRules.AddRange(GenerateCssForWritingSystems(baseSelection + " span", configNode.Style, propertyTable));
+				blockDeclarations = GenerateCssStyleFromLcmStyleSheet(configNode.Style, 0, configNode, cache, styleSheet, true);
+				styleRules.AddRange(GenerateCssForWritingSystems(baseSelection + " span", configNode.Style, cache, styleSheet));
 			}
 			if (listAndParaOpts.DisplayEachInAParagraph)
 			{
@@ -598,7 +592,7 @@ namespace SIL.FieldWorks.XWorks
 					};
 					styleRules.Add(blockRule);
 					styleRules.AddRange(GenerateCssForCounterReset(SelectCollectionClassName(configNode, baseSelection, cache), declaration));
-					var bulletRule = AdjustRuleIfParagraphNumberScheme(blockRule, configNode, propertyTable);
+					var bulletRule = AdjustRuleIfParagraphNumberScheme(blockRule, configNode, cache, styleSheet);
 					// REVIEW (Hasso) 2016.10: could these two lines be moved outside the loop?
 					// REVIEW (Hasso) 2016.10: both of these following lines add all rules but BeforeAfter (so if the condition in the first line
 					// REVIEW (cont) is true, both excluded rule categories will nonetheless be added)
@@ -662,12 +656,11 @@ namespace SIL.FieldWorks.XWorks
 		/// <remarks>
 		/// See https://jira.sil.org/browse/LT-11625 for justification.
 		/// </remarks>
-		private static StyleRule AdjustRuleIfParagraphNumberScheme(StyleRule rule, ConfigurableDictionaryNode configNode, ReadOnlyPropertyTable propertyTable)
+		private static StyleRule AdjustRuleIfParagraphNumberScheme(StyleRule rule, ConfigurableDictionaryNode configNode, LcmCache cache, LcmStyleSheet styleSheet)
 		{
 			if (!string.IsNullOrEmpty(configNode.Style))
 			{
-				var projectStyles = FontHeightAdjuster.StyleSheetFromPropertyTable(propertyTable);
-				BaseStyleInfo projectStyle = projectStyles.Styles[configNode.Style];
+				BaseStyleInfo projectStyle = styleSheet.Styles[configNode.Style];
 				var exportStyleInfo = new ExportStyleInfo(projectStyle);
 				if (exportStyleInfo.NumberScheme != 0)
 				{
@@ -703,10 +696,9 @@ namespace SIL.FieldWorks.XWorks
 		}
 
 		private static List<StyleRule> GenerateCssFromWsOptions(ConfigurableDictionaryNode configNode, DictionaryNodeWritingSystemOptions wsOptions,
-													string baseSelection, ReadOnlyPropertyTable propertyTable)
+													string baseSelection, LcmCache cache, LcmStyleSheet styleSheet)
 		{
 			var rules = new List<StyleRule>();
-			var cache = propertyTable.GetValue<LcmCache>("cache");
 			foreach(var ws in wsOptions.Options.Where(opt => opt.IsEnabled))
 			{
 				var possiblyMagic = WritingSystemServices.GetMagicWsIdFromName(ws.Id);
@@ -715,7 +707,7 @@ namespace SIL.FieldWorks.XWorks
 				var wsId = cache.LanguageWritingSystemFactoryAccessor.GetWsFromStr(wsIdString);
 				var wsRule = new StyleRule {Value = baseSelection + String.Format("[lang=\'{0}\']", wsIdString)};
 				if (!string.IsNullOrEmpty(configNode.Style))
-					wsRule.Declarations.Properties.AddRange(GenerateCssStyleFromLcmStyleSheet(configNode.Style, wsId, propertyTable));
+					wsRule.Declarations.Properties.AddRange(GenerateCssStyleFromLcmStyleSheet(configNode.Style, wsId, cache, styleSheet));
 				if (!IsEmptyRule(wsRule))
 					rules.Add(wsRule);
 			}
@@ -723,11 +715,11 @@ namespace SIL.FieldWorks.XWorks
 			return rules;
 		}
 
-		private static List<StyleRule> GenerateCssForWritingSystemPrefix(ConfigurableDictionaryNode configNode, string baseSelection, ReadOnlyPropertyTable propertyTable)
+		private static List<StyleRule> GenerateCssForWritingSystemPrefix(ConfigurableDictionaryNode configNode, string baseSelection, LcmCache cache, LcmStyleSheet styleSheet)
 		{
 			var styleRules = new List<StyleRule>();
 			var wsRule1 = new StyleRule { Value = string.Format("{0}.{1}", baseSelection, WritingSystemPrefix)};
-			wsRule1.Declarations.Properties.AddRange(GetOnlyCharacterStyle(GenerateCssStyleFromLcmStyleSheet(WritingSystemStyleName, 0, configNode, propertyTable)));
+			wsRule1.Declarations.Properties.AddRange(GetOnlyCharacterStyle(GenerateCssStyleFromLcmStyleSheet(WritingSystemStyleName, 0, configNode, cache, styleSheet)));
 			styleRules.Add(wsRule1);
 			var wsRule2 = new StyleRule { Value = string.Format("{0}.{1}:after", baseSelection, WritingSystemPrefix) };
 			wsRule2.Declarations.Properties.Add(new Property("content"){Term = new PrimitiveTerm(UnitType.String, " ")});
@@ -736,7 +728,7 @@ namespace SIL.FieldWorks.XWorks
 		}
 
 		private static List<StyleRule> GenerateCssFromPictureOptions(ConfigurableDictionaryNode configNode, DictionaryNodePictureOptions pictureOptions,
-			string baseSelection, LcmCache cache, ReadOnlyPropertyTable propertyTable)
+			string baseSelection, LcmCache cache, LcmStyleSheet styleSheet)
 		{
 			// Add the property to keep the caption centered under the image
 			var captionRule = new StyleRule();
@@ -760,7 +752,7 @@ namespace SIL.FieldWorks.XWorks
 			{
 				Term = new PrimitiveTerm(UnitType.Point, 0)
 			});
-			var styles = GenerateSelectorsFromNode(configNode, ref baseSelection, cache, propertyTable);
+			var styles = GenerateSelectorsFromNode(configNode, ref baseSelection, cache, styleSheet);
 			styles.Add(captionRule);
 			// css to keep caption centered under the image will be using display: table to support old gecko
 			// display: table;
@@ -850,10 +842,9 @@ namespace SIL.FieldWorks.XWorks
 		/// This method will generate before and after rules if the configuration node requires them. It also generates the selector for the node
 		/// </summary>
 		private static List<StyleRule> GenerateSelectorsFromNode(ConfigurableDictionaryNode configNode,
-			ref string baseSelection, LcmCache cache, ReadOnlyPropertyTable propertyTable, bool addSpanBeforeAfter = false)
+			ref string baseSelection, LcmCache cache, LcmStyleSheet styleSheet, bool addSpanBeforeAfter = false)
 		{
 			var rules = new List<StyleRule>();
-			var fwStyles = FontHeightAdjuster.StyleSheetFromPropertyTable(propertyTable);
 			// collectionSelector is used for nodes that use before and after.  Collection type nodes produce wrong
 			// results if we use baseSelection in handling before and after content.  See LT-17048.
 			string collectionSelector;
@@ -883,8 +874,8 @@ namespace SIL.FieldWorks.XWorks
 				{
 					var dec = new StyleDeclaration();
 					dec.Add(new Property("content") { Term = new PrimitiveTerm(UnitType.String, SpecialCharacterHandling.MakeSafeCss(configNode.Between)) });
-					if (fwStyles != null && fwStyles.Styles.Contains(BeforeAfterBetweenStyleName))
-						dec.Properties.AddRange(GenerateCssStyleFromLcmStyleSheet(BeforeAfterBetweenStyleName, cache.DefaultAnalWs, propertyTable));
+					if (styleSheet != null && styleSheet.Styles.Contains(BeforeAfterBetweenStyleName))
+						dec.Properties.AddRange(GenerateCssStyleFromLcmStyleSheet(BeforeAfterBetweenStyleName, cache.DefaultAnalWs, cache, styleSheet));
 					if (baseSelection == null)
 					{
 						baseSelection = $".{configNode.Parent.CSSClassNameOverride}";
@@ -961,8 +952,8 @@ namespace SIL.FieldWorks.XWorks
 				var dec = new StyleDeclaration();
 				StyleRule beforeRule;
 				dec.Add(new Property("content") { Term = new PrimitiveTerm(UnitType.String, SpecialCharacterHandling.MakeSafeCss(configNode.Before)) });
-				if (fwStyles != null && fwStyles.Styles.Contains(BeforeAfterBetweenStyleName))
-					dec.Properties.AddRange(GenerateCssStyleFromLcmStyleSheet(BeforeAfterBetweenStyleName, cache.DefaultAnalWs, propertyTable));
+				if (styleSheet != null && styleSheet.Styles.Contains(BeforeAfterBetweenStyleName))
+					dec.Properties.AddRange(GenerateCssStyleFromLcmStyleSheet(BeforeAfterBetweenStyleName, cache.DefaultAnalWs, cache, styleSheet));
 				var selectorBase = collectionSelector;
 				if (configNode.FieldDescription == "PicturesOfSenses")
 					selectorBase += "> div:first-child";
@@ -982,8 +973,8 @@ namespace SIL.FieldWorks.XWorks
 				var dec = new StyleDeclaration();
 				StyleRule afterRule;
 				dec.Add(new Property("content") { Term = new PrimitiveTerm(UnitType.String, SpecialCharacterHandling.MakeSafeCss(configNode.After)) });
-				if (fwStyles != null && fwStyles.Styles.Contains(BeforeAfterBetweenStyleName))
-					dec.Properties.AddRange(GenerateCssStyleFromLcmStyleSheet(BeforeAfterBetweenStyleName, cache.DefaultAnalWs, propertyTable));
+				if (styleSheet != null && styleSheet.Styles.Contains(BeforeAfterBetweenStyleName))
+					dec.Properties.AddRange(GenerateCssStyleFromLcmStyleSheet(BeforeAfterBetweenStyleName, cache.DefaultAnalWs, cache, styleSheet));
 				var selectorBase = collectionSelector;
 				if (configNode.FieldDescription == "PicturesOfSenses")
 					selectorBase += "> div:last-child";
@@ -1231,11 +1222,12 @@ namespace SIL.FieldWorks.XWorks
 		/// </summary>
 		/// <param name="styleName"></param>
 		/// <param name="wsId">writing system id</param>
-		/// <param name="propertyTable"></param>
+		/// <param name="cache">The project that the styles belong to</param>
+		/// <param name="styleSheet">The project styles</param>
 		/// <returns></returns>
-		internal static StyleDeclaration GenerateCssStyleFromLcmStyleSheet(string styleName, int wsId, ReadOnlyPropertyTable propertyTable)
+		internal static StyleDeclaration GenerateCssStyleFromLcmStyleSheet(string styleName, int wsId, LcmCache cache, LcmStyleSheet styleSheet)
 		{
-			return GenerateCssStyleFromLcmStyleSheet(styleName, wsId, null, propertyTable);
+			return GenerateCssStyleFromLcmStyleSheet(styleName, wsId, null, cache, styleSheet);
 		}
 
 		/// <summary>
@@ -1245,18 +1237,18 @@ namespace SIL.FieldWorks.XWorks
 		/// <param name="styleName"></param>
 		/// <param name="wsId">writing system id</param>
 		/// <param name="node">The configuration node to use for generating paragraph margin in context</param>
-		/// <param name="propertyTable">To retrieve styles</param>
+		/// <param name="cache">The project that the styles belong to</param>
+		/// <param name="styleSheet">The project styles</param>
 		/// <returns></returns>
 		internal static StyleDeclaration GenerateCssStyleFromLcmStyleSheet(string styleName, int wsId,
-			ConfigurableDictionaryNode node, ReadOnlyPropertyTable propertyTable)
+			ConfigurableDictionaryNode node, LcmCache cache, LcmStyleSheet styleSheet)
 		{
-			return GenerateCssStyleFromLcmStyleSheet(styleName, wsId, node, propertyTable, false)[0];
+			return GenerateCssStyleFromLcmStyleSheet(styleName, wsId, node, cache, styleSheet, false)[0];
 		}
 
-		internal static List<StyleDeclaration> GenerateCssStyleFromLcmStyleSheet(string styleName, int wsId, ConfigurableDictionaryNode node, ReadOnlyPropertyTable propertyTable, bool calculateFirstSenseStyle)
+		internal static List<StyleDeclaration> GenerateCssStyleFromLcmStyleSheet(string styleName, int wsId, ConfigurableDictionaryNode node, LcmCache cache, LcmStyleSheet styleSheet, bool calculateFirstSenseStyle)
 		{
 			var declaration = new StyleDeclaration();
-			var styleSheet = FontHeightAdjuster.StyleSheetFromPropertyTable(propertyTable);
 			if(styleSheet == null || !styleSheet.Styles.Contains(styleName))
 			{
 				return new List<StyleDeclaration> {declaration};
@@ -1368,7 +1360,7 @@ namespace SIL.FieldWorks.XWorks
 				declaration.Add(new Property(paddingDirection) { Term = new PrimitiveTerm(UnitType.Point, MilliPtToPt(exportStyleInfo.TrailingIndent)) });
 			}
 
-			AddFontInfoCss(projectStyle, declaration, wsId, propertyTable.GetValue<LcmCache>("cache"));
+			AddFontInfoCss(projectStyle, declaration, wsId, cache);
 
 			if (exportStyleInfo.NumberScheme != 0)
 			{
@@ -1813,7 +1805,7 @@ namespace SIL.FieldWorks.XWorks
 			return true;
 		}
 
-		public static List<StyleRule> GenerateLetterHeaderCss(ReadOnlyPropertyTable propertyTable, LcmStyleSheet mediatorStyleSheet)
+		public static List<StyleRule> GenerateLetterHeaderCss(LcmCache cache, LcmStyleSheet styleSheet)
 		{
 			var letHeadRule = new StyleRule { Value = ".letHead" };
 			letHeadRule.Declarations.Properties.Add(new Property("-moz-column-count") { Term = new PrimitiveTerm(UnitType.Number, 1) });
@@ -1821,7 +1813,7 @@ namespace SIL.FieldWorks.XWorks
 			letHeadRule.Declarations.Properties.Add(new Property("column-count") { Term = new PrimitiveTerm(UnitType.Number, 1) });
 			letHeadRule.Declarations.Properties.Add(new Property("clear") { Term = new PrimitiveTerm(UnitType.Ident, "both") });
 			letHeadRule.Declarations.Properties.Add(new Property("width") { Term = new PrimitiveTerm(UnitType.Percentage, 100) });
-			letHeadRule.Declarations.Properties.AddRange(GetOnlyParagraphStyle(GenerateCssStyleFromLcmStyleSheet(LetterHeadingStyleName, 0, propertyTable)));
+			letHeadRule.Declarations.Properties.AddRange(GetOnlyParagraphStyle(GenerateCssStyleFromLcmStyleSheet(LetterHeadingStyleName, 0, cache, styleSheet)));
 
 			return new List<StyleRule> {letHeadRule};
 		}
