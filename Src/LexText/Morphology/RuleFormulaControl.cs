@@ -990,11 +990,12 @@ namespace SIL.FieldWorks.XWorks.MorphologyEditor
 		/// The distinct objects that use <paramref name="natClass"/>: phonological rules and
 		/// affix processes whose contexts refer to it, then environments whose text names its
 		/// abbreviation. When several classes share an abbreviation, environments naming it
-		/// are credited only to the last of them in the project's natural class list, the class
-		/// the HermitCrab parser resolves the abbreviation to. Allomorphs are not included,
-		/// since an allomorph uses a natural class through an environment that names it. The
-		/// users are found as the sequence is read, so reading only part of it does only part
-		/// of the search.
+		/// are credited only to the classes the parsers resolve it to: the last class with the
+		/// abbreviation in the project's natural class list (HermitCrab) and the first
+		/// segment-based class with it (XAmple). Allomorphs are not included, since an
+		/// allomorph uses a natural class through an environment that names it. The users are
+		/// found as the sequence is read, so reading only part of it does only part of the
+		/// search.
 		/// </summary>
 		internal static IEnumerable<ICmObject> GetUsers(IPhNaturalClass natClass)
 		{
@@ -1023,12 +1024,19 @@ namespace SIL.FieldWorks.XWorks.MorphologyEditor
 
 			IPhPhonData phonData = natClass.Cache.LangProject.PhonologicalDataOA;
 
-			// HermitCrab resolves a shared abbreviation to the last class that has it, so only
-			// that class is named by environments that use the abbreviation.
-			IPhNaturalClass resolved = phonData.NaturalClassesOS.LastOrDefault(
-				nc => nc.Abbreviation.BestAnalysisAlternative.Text == abbr);
-			if (resolved != natClass)
-				yield break;
+			List<IPhNaturalClass> sharingAbbr = phonData.NaturalClassesOS
+				.Where(nc => nc.Abbreviation.BestAnalysisAlternative.Text == abbr).ToList();
+
+			// A shared abbreviation names only the classes the parsers resolve it to:
+			// HermitCrab takes the last class with it, XAmple the first segment-based one.
+			if (sharingAbbr.Count > 1)
+			{
+				bool isHermitCrabClass = sharingAbbr.LastOrDefault() == natClass;
+				bool isXAmpleClass =
+					sharingAbbr.OfType<IPhNCSegments>().FirstOrDefault() == natClass;
+				if (!isHermitCrabClass && !isXAmpleClass)
+					yield break;
+			}
 
 			foreach (IPhEnvironment env in phonData.EnvironmentsOS)
 			{

@@ -112,32 +112,56 @@ namespace SIL.FieldWorks.XWorks.MorphologyEditor
 
 		/// <summary>
 		/// An environment names a shared abbreviation's class by text alone, so it is credited
-		/// to the class HermitCrab resolves the abbreviation to: the last one in the list.
+		/// only to the classes the parsers resolve the abbreviation to: the first segment-based
+		/// class (XAmple) and the last class (HermitCrab).
 		/// </summary>
 		[Test]
-		public void SharedAbbreviation_CreditsEnvironmentToTheLastClassOnly()
+		public void SharedAbbreviation_CreditsEnvironmentToTheFirstAndLastClassesOnly()
 		{
 			IPhNCSegments first = AddSegmentNaturalClass("Vowels", "V");
-			IPhNCSegments last = AddSegmentNaturalClass("Voiced", "V");
+			IPhNCSegments middle = AddSegmentNaturalClass("Voiced", "V");
+			IPhNCSegments last = AddSegmentNaturalClass("Velars", "V");
 			AddEnvironment("/ _ [V]");
 
-			Assert.That(RuleFormulaControl.CountUsages(first), Is.EqualTo(0));
+			Assert.That(RuleFormulaControl.CountUsages(first), Is.EqualTo(1));
+			Assert.That(RuleFormulaControl.CountUsages(middle), Is.EqualTo(0));
+			Assert.That(RuleFormulaControl.CountUsages(last), Is.EqualTo(1));
+		}
+
+		/// <summary>
+		/// XAmple resolves an abbreviation among segment-based classes only, so a feature-based
+		/// class first in the list is passed over for the first segment-based one.
+		/// </summary>
+		[Test]
+		public void SharedAbbreviation_XAmpleClassIsTheFirstSegmentBasedClass()
+		{
+			IPhNCFeatures featureBased = AddFeatureNaturalClass("Voiced", "V",
+				new FeatVals { { "vd", "+" } });
+			IPhNCSegments firstSegments = AddSegmentNaturalClass("Vowels", "V");
+			IPhNCSegments last = AddSegmentNaturalClass("Velars", "V");
+			AddEnvironment("/ _ [V]");
+
+			Assert.That(RuleFormulaControl.CountUsages(featureBased), Is.EqualTo(0));
+			Assert.That(RuleFormulaControl.CountUsages(firstSegments), Is.EqualTo(1));
 			Assert.That(RuleFormulaControl.CountUsages(last), Is.EqualTo(1));
 		}
 
 		/// <summary>
 		/// Rules refer to the class itself rather than its abbreviation, so a rule using a class
-		/// that shares its abbreviation is still that class's use.
+		/// that shares its abbreviation is still that class's use, even when no parser resolves
+		/// the abbreviation to it.
 		/// </summary>
 		[Test]
 		public void SharedAbbreviation_StillCountsRulesForEachClass()
 		{
 			IPhNCSegments first = AddSegmentNaturalClass("Vowels", "V");
-			IPhNCSegments last = AddSegmentNaturalClass("Voiced", "V");
-			AddStrucDescNCContext(AddRegularRule("rule A"), first);
+			IPhNCSegments middle = AddSegmentNaturalClass("Voiced", "V");
+			IPhNCSegments last = AddSegmentNaturalClass("Velars", "V");
+			AddStrucDescNCContext(AddRegularRule("rule A"), middle);
 			AddEnvironment("/ _ [V]");
 
 			Assert.That(RuleFormulaControl.CountUsages(first), Is.EqualTo(1));
+			Assert.That(RuleFormulaControl.CountUsages(middle), Is.EqualTo(1));
 			Assert.That(RuleFormulaControl.CountUsages(last), Is.EqualTo(1));
 		}
 
