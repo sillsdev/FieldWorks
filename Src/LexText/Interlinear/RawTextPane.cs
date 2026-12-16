@@ -325,7 +325,6 @@ namespace SIL.FieldWorks.IText
 			}
 
 			base.OnPropertyChanged(name);
-			bool newVal; // used in two cases below
 			switch (name)
 			{
 				case "WritingSystemHvo":
@@ -347,23 +346,35 @@ namespace SIL.FieldWorks.IText
 						}
 					}
 					break;
-				case "ShowInvisibleSpaces":
-					newVal = ShowInvisibleSpaces;
-					ApplyShowInvisibleSpaces(newVal);
-					if (!newVal && ClickInvisibleSpace)
-						TurnOffClickInvisibleSpace();
-					break;
-				case "ClickInvisibleSpace":
-					newVal = ClickInvisibleSpace;
-					if (newVal == m_fClickInsertsZws)
-						return;
-					m_fClickInsertsZws = newVal;
-					if (newVal && !ShowInvisibleSpaces)
-						TurnOnShowInvisibleSpaces();
-					break;
 				default:
 					break;
 			}
+		}
+
+		/// <summary>
+		/// Shows or hides the invisible spaces as ShowInvisibleSpaces now says. Hiding them
+		/// also turns off ClickInvisibleSpace.
+		/// </summary>
+		internal void ShowInvisibleSpacesChanged(object _)
+		{
+			var show = ShowInvisibleSpaces;
+			ApplyShowInvisibleSpaces(show);
+			if (!show && ClickInvisibleSpace)
+				TurnOffClickInvisibleSpace();
+		}
+
+		/// <summary>
+		/// Starts or ends click-inserts as ClickInvisibleSpace now says. Starting them also
+		/// shows the invisible spaces.
+		/// </summary>
+		internal void ClickInvisibleSpaceChanged(object _)
+		{
+			var clickInserts = ClickInvisibleSpace;
+			if (clickInserts == m_fClickInsertsZws)
+				return;
+			m_fClickInsertsZws = clickInserts;
+			if (clickInserts && !ShowInvisibleSpaces)
+				TurnOnShowInvisibleSpaces();
 		}
 
 		private void SetParaToReparse(IStTxtPara para)
@@ -375,26 +386,24 @@ namespace SIL.FieldWorks.IText
 		}
 
 		/// <summary>
-		/// Turns on ShowInvisibleSpaces and redraws here; the set does not broadcast,
-		/// because this pane is its only listener.
+		/// Turns on ShowInvisibleSpaces and shows the spaces in this pane.
 		/// </summary>
 		private void TurnOnShowInvisibleSpaces()
 		{
 			if (m_propertyTable == null)
 				return;
-			m_propertyTable.SetProperty("ShowInvisibleSpaces", true, false);
+			m_propertyTable.SetProperty(PropertyConstants.ShowInvisibleSpaces, true, false);
 			ApplyShowInvisibleSpaces(true);
 		}
 
 		/// <summary>
-		/// Turns off ClickInvisibleSpace and records it here; the set does not broadcast,
-		/// because this pane is its only listener.
+		/// Turns off ClickInvisibleSpace and ends click-inserts in this pane.
 		/// </summary>
 		private void TurnOffClickInvisibleSpace()
 		{
 			if (m_propertyTable == null)
 				return;
-			m_propertyTable.SetProperty("ClickInvisibleSpace", false, false);
+			m_propertyTable.SetProperty(PropertyConstants.ClickInvisibleSpace, false, false);
 			m_fClickInsertsZws = false;
 		}
 
@@ -413,12 +422,12 @@ namespace SIL.FieldWorks.IText
 
 		private bool ShowInvisibleSpaces
 		{
-			get { return m_propertyTable.GetBoolProperty("ShowInvisibleSpaces", false); }
+			get { return m_propertyTable.GetBoolProperty(PropertyConstants.ShowInvisibleSpaces, false); }
 		}
 
 		private bool ClickInvisibleSpace
 		{
-			get { return m_propertyTable.GetBoolProperty("ClickInvisibleSpace", false); }
+			get { return m_propertyTable.GetBoolProperty(PropertyConstants.ClickInvisibleSpace, false); }
 		}
 
 		#region Overrides of RootSite
