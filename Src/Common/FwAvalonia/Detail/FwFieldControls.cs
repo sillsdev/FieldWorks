@@ -1163,9 +1163,11 @@ namespace SIL.FieldWorks.Common.FwAvalonia.Detail
 				Spacing = FwAvaloniaDensity.ChooserGearGap,
 				Children = { _valueText }
 			};
-			// The arrow marks exactly the rows a click opens a picker on. It is always shown, as
-			// the WinForms combo box arrow was; hover reveal applies only to the gear.
-			if (editContext != null && field.IsEditable)
+			// One test gates both the arrow and the picker, so the arrow marks exactly the rows a
+			// click opens a picker on. Always shown, like the WinForms combo arrow; only the gear
+			// waits for hover.
+			var opensPicker = editContext != null && field.IsEditable;
+			if (opensPicker)
 			{
 				_dropdownArrow = DetailChrome.CreateDropdownArrow();
 				content.Children.Add(_dropdownArrow);
@@ -1193,7 +1195,7 @@ namespace SIL.FieldWorks.Common.FwAvalonia.Detail
 			else if (menuRequested != null)
 				WireValueMenu(field, menuRequested);
 
-			if (editContext == null || !field.IsEditable)
+			if (!opensPicker)
 				return;
 
 			// "+"/chooser click = OPTIONS ONLY: the one compact filterable picker, zero links.
