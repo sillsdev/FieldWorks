@@ -1107,8 +1107,9 @@ namespace SIL.FieldWorks.Common.FwAvalonia.Detail
 	/// -- the popup-focus-return behavior the seam specs require. Without an edit context the
 	/// chooser
 	/// is a read-only display of the current selection.
-	/// Styling: the button is transparent/borderless -- the value text reads flat like the legacy
-	/// combo. When the row's supporting list resolved a list-editor target (a composed goto
+	/// Styling: the button is transparent/borderless -- the value text reads flat like the
+	/// WinForms combo box, and an editable row draws that combo's dropdown arrow after it. When
+	/// the row's supporting list resolved a list-editor target (a composed goto
 	/// <see cref="DetailChooserLink"/>), a hover-revealed CONFIGURE gear sits after the value and
 	/// directly dispatches the host jump (<see cref="DetailGearChrome"/>) -- it never opens the
 	/// options. Rows without a resolvable list editor draw no gear.
@@ -1120,6 +1121,7 @@ namespace SIL.FieldWorks.Common.FwAvalonia.Detail
 	{
 		private string _selectedKey;
 		private readonly TextBlock _valueText;
+		private readonly Control _dropdownArrow;
 		private readonly Button _gear;
 		// Teardown for the input and picker subscriptions so a recycled chooser cell releases the
 		// closures it wired and drops its option flyout.
@@ -1161,6 +1163,13 @@ namespace SIL.FieldWorks.Common.FwAvalonia.Detail
 				Spacing = FwAvaloniaDensity.ChooserGearGap,
 				Children = { _valueText }
 			};
+			// The arrow marks exactly the rows a click opens a picker on. It is always shown, as
+			// the WinForms combo box arrow was; hover reveal applies only to the gear.
+			if (editContext != null && field.IsEditable)
+			{
+				_dropdownArrow = DetailChrome.CreateDropdownArrow();
+				content.Children.Add(_dropdownArrow);
+			}
 			// GEAR = CONFIGURE: only a resolved list-edit target draws the gear; clicking it
 			// dispatches the jump directly (a nested Button handles its own click, so the
 			// chooser's flyout does NOT open from a gear click).
@@ -1351,6 +1360,10 @@ namespace SIL.FieldWorks.Common.FwAvalonia.Detail
 
 		/// <summary>The display text of the current selection (what the value TextBlock shows).</summary>
 		public string ValueText => _valueText.Text;
+
+		/// <summary>The dropdown arrow after the value, or null on a row that opens no
+		/// picker.</summary>
+		public Control DropdownArrow => _dropdownArrow;
 
 		/// <summary>The configure gear (only when a list-edit target resolved); empty
 		/// otherwise.</summary>
