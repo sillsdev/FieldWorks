@@ -956,30 +956,36 @@ namespace SIL.FieldWorks.XWorks
 		}
 
 		/// <summary>
-		/// Saves one entry with Hebrew text in a custom field whose node has no writing system
-		/// options, and returns the texts of the body runs marked right-to-left. The text is
-		/// one run, or three with a character style on the middle one. Hebrew is right-to-left
-		/// while the document is saved.
+		/// Saves one entry with text in a custom field whose node has no writing system
+		/// options, and returns the texts of the body runs marked right-to-left. Hebrew is
+		/// right-to-left while the document is saved. <paramref name="fieldWs"/> is the
+		/// writing system that the field's definition names: the default vernacular (which
+		/// is then Hebrew, and only the field's own runs are returned), the default analysis
+		/// (English), or 0 for none. <paramref name="makeNote"/> makes the field's text from
+		/// the handles of Hebrew and English.
 		/// </summary>
-		private string[] SaveHebrewNoteAndGetRightToLeftTexts(string entryStyle, string entryLabel, bool threeRuns)
+		private string[] SaveNoteAndGetRightToLeftTexts(string entryStyle, string entryLabel, int fieldWs,
+			Func<int, int, ITsString> makeNote)
 		{
 			EnsureDocumentTestStyles();
+			var wsEn = Cache.WritingSystemFactory.GetWsFromStr("en");
 			var wsHe = ConfiguredXHTMLGeneratorTests.EnsureWritingSystemSetup(Cache, RtlVernacularWs, true);
 			var hebrew = Cache.ServiceLocator.WritingSystemManager.Get(wsHe);
 			var wasRightToLeft = hebrew.RightToLeftScript;
+			var originalVernacular = Cache.ServiceLocator.WritingSystems.DefaultVernacularWritingSystem;
 			const string noteFieldName = "Doc Note";
 			try
 			{
 				hebrew.RightToLeftScript = true;
 				// The export makes styles only for the project's own writing systems.
 				Cache.LangProject.AddToCurrentVernacularWritingSystems(hebrew);
-				using (var noteField = new CustomFieldForTest(Cache, noteFieldName,
-					Cache.MetaDataCacheAccessor.GetClassId("LexEntry"), wsHe, CellarPropertyType.String, Guid.Empty))
+				if (fieldWs == WritingSystemServices.kwsVern)
+					Cache.ServiceLocator.WritingSystems.DefaultVernacularWritingSystem = hebrew;
+				using (var noteField = new CustomFieldForTest(Cache, noteFieldName, LexEntryTags.kClassId,
+					fieldWs, CellarPropertyType.String, Guid.Empty))
 				{
 					var abri = CreateEntryForDocument("abri", "fr", "shelter", "en");
-					var note = threeRuns
-						? MakeStringWithStyledMiddleRun("דוד", " (2) ", "דניאל", wsHe, wsHe)
-						: TsStringUtils.MakeString("דוד (2)", wsHe);
+					var note = makeNote(wsHe, wsEn);
 					Cache.MainCacheAccessor.SetString(abri.Hvo, noteField.Flid, note);
 					var noteNode = new ConfigurableDictionaryNode
 					{
@@ -989,37 +995,133 @@ namespace SIL.FieldWorks.XWorks
 					};
 					var configuration = CreateDocumentConfiguration("fr", "en", entryStyle, entryLabel, false, noteNode);
 					var docx = SaveAndReadDocx(new ICmObject[] { abri }, configuration);
-					Assert.That(string.Concat(docx.Values(docx.Document, RunsWithStylePrefix("Note") + "/w:t")),
-						Is.EqualTo(note.Text));
-					return docx.Values(docx.Document, "/w:document/w:body/w:p/w:r[w:rPr/w:rtl]/w:t");
+					var noteRuns = RunsWithStylePrefix("Note");
+					Assert.That(string.Concat(docx.Values(docx.Document, noteRuns + "/w:t")), Is.EqualTo(note.Text));
+					// With Hebrew the default vernacular, a right-to-left dictionary marks the
+					// letter heading and the text between fields as well.
+					var runs = fieldWs == WritingSystemServices.kwsVern ? noteRuns : "/w:document/w:body/w:p/w:r";
+					return docx.Values(docx.Document, runs + "[w:rPr/w:rtl]/w:t");
 				}
 			}
 			finally
 			{
+				Cache.ServiceLocator.WritingSystems.DefaultVernacularWritingSystem = originalVernacular;
 				hebrew.RightToLeftScript = wasRightToLeft;
 			}
 		}
 
-		// A string of several runs whose node has no writing system options reaches the
-		// export as English text. Its runs are marked only in a right-to-left dictionary.
-		[Test]
-		public void SavePublishedDocx_StringWithoutWritingSystemOptionsInRightToLeftDictionary_MarksItsRuns()
+		private static ITsString MakeHebrewNote(int wsHe, int wsEn)
 		{
-			Assert.That(SaveHebrewNoteAndGetRightToLeftTexts(DocRtlEntryStyleName, DocRtlEntryDisplayName, true),
+			return MakeStringWithStyledMiddleRun("דוד", " (2) ", "דניאל", wsHe, wsHe);
+		}
+
+		private static ITsString MakeHebrewNoteWithEnglishRun(int wsHe, int wsEn)
+		{
+			return MakeStringWithStyledMiddleRun("דוד", " et ", "דניאל", wsHe, wsEn);
+		}
+
+		private static ITsString MakeEnglishNoteWithHebrewRun(int wsHe, int wsEn)
+		{
+			return MakeStringWithStyledMiddleRun("see ", "שלום", " too", wsEn, wsHe);
+		}
+
+		// The runs of a string whose node has no writing system options are all
+		// right-to-left here, so the string is too, in either dictionary direction.
+		[Test]
+		public void SavePublishedDocx_RightToLeftStringWithoutWsOptionsInRightToLeftDictionary_MarksItsRuns()
+		{
+			Assert.That(
+				SaveNoteAndGetRightToLeftTexts(DocRtlEntryStyleName, DocRtlEntryDisplayName, 0, MakeHebrewNote),
 				Is.EqualTo(new[] { "דוד", " (2) ", "דניאל" }));
 		}
 
 		[Test]
-		public void SavePublishedDocx_StringWithoutWritingSystemOptionsInLeftToRightDictionary_MarksNoRun()
+		public void SavePublishedDocx_RightToLeftStringWithoutWsOptionsInLeftToRightDictionary_MarksItsRuns()
 		{
-			Assert.That(SaveHebrewNoteAndGetRightToLeftTexts(DocEntryStyleName, DocEntryDisplayName, true), Is.Empty);
+			Assert.That(
+				SaveNoteAndGetRightToLeftTexts(DocEntryStyleName, DocEntryDisplayName, 0, MakeHebrewNote),
+				Is.EqualTo(new[] { "דוד", " (2) ", "דניאל" }));
+		}
+
+		// A run without letters does not make the runs differ in direction, so the string
+		// is right-to-left and all its runs are marked.
+		[Test]
+		public void SavePublishedDocx_RightToLeftStringWithLetterlessEnglishRunInLeftToRightDictionary_MarksItsRuns()
+		{
+			Assert.That(
+				SaveNoteAndGetRightToLeftTexts(DocEntryStyleName, DocEntryDisplayName, 0,
+					(wsHe, wsEn) => MakeStringWithStyledMiddleRun("דוד", " (2) ", "דניאל", wsHe, wsEn)),
+				Is.EqualTo(new[] { "דוד", " (2) ", "דניאל" }));
 		}
 
 		[Test]
 		public void SavePublishedDocx_OneRunStringWithoutWritingSystemOptionsInLeftToRightDictionary_MarksTheRun()
 		{
-			Assert.That(SaveHebrewNoteAndGetRightToLeftTexts(DocEntryStyleName, DocEntryDisplayName, false),
+			Assert.That(
+				SaveNoteAndGetRightToLeftTexts(DocEntryStyleName, DocEntryDisplayName, 0,
+					(wsHe, wsEn) => TsStringUtils.MakeString("דוד (2)", wsHe)),
 				Is.EqualTo(new[] { "דוד (2)" }));
+		}
+
+		// Nothing names a writing system for this string of mixed runs. A run is then
+		// marked only when its own writing system and the dictionary are both
+		// right-to-left.
+		[Test]
+		public void SavePublishedDocx_MixedStringOfUnnamedWritingSystemInRightToLeftDictionary_MarksItsHebrewRuns()
+		{
+			Assert.That(
+				SaveNoteAndGetRightToLeftTexts(DocRtlEntryStyleName, DocRtlEntryDisplayName, 0,
+					MakeHebrewNoteWithEnglishRun),
+				Is.EqualTo(new[] { "דוד", "דניאל" }));
+		}
+
+		[Test]
+		public void SavePublishedDocx_MixedStringOfUnnamedWritingSystemInLeftToRightDictionary_MarksNoRun()
+		{
+			Assert.That(
+				SaveNoteAndGetRightToLeftTexts(DocEntryStyleName, DocEntryDisplayName, 0,
+					MakeHebrewNoteWithEnglishRun),
+				Is.Empty);
+		}
+
+		// The field names the vernacular, which is right-to-left, so the string is too and
+		// is marked as a string of a node with that writing system would be.
+		[Test]
+		public void SavePublishedDocx_MixedStringOfVernacularFieldInLeftToRightDictionary_MarksAllItsRuns()
+		{
+			Assert.That(
+				SaveNoteAndGetRightToLeftTexts(DocEntryStyleName, DocEntryDisplayName, WritingSystemServices.kwsVern,
+					MakeHebrewNoteWithEnglishRun),
+				Is.EqualTo(new[] { "דוד", " et ", "דניאל" }));
+		}
+
+		[Test]
+		public void SavePublishedDocx_MixedStringOfVernacularFieldInRightToLeftDictionary_MarksItsHebrewRuns()
+		{
+			Assert.That(
+				SaveNoteAndGetRightToLeftTexts(DocRtlEntryStyleName, DocRtlEntryDisplayName,
+					WritingSystemServices.kwsVern, MakeHebrewNoteWithEnglishRun),
+				Is.EqualTo(new[] { "דוד", "דניאל" }));
+		}
+
+		// The field names the analysis writing system, which is left-to-right, so the
+		// string is too: in a right-to-left dictionary its Hebrew run is not marked.
+		[Test]
+		public void SavePublishedDocx_MixedStringOfAnalysisFieldInLeftToRightDictionary_MarksItsHebrewRun()
+		{
+			Assert.That(
+				SaveNoteAndGetRightToLeftTexts(DocEntryStyleName, DocEntryDisplayName, WritingSystemServices.kwsAnal,
+					MakeEnglishNoteWithHebrewRun),
+				Is.EqualTo(new[] { "שלום" }));
+		}
+
+		[Test]
+		public void SavePublishedDocx_MixedStringOfAnalysisFieldInRightToLeftDictionary_MarksNoRun()
+		{
+			Assert.That(
+				SaveNoteAndGetRightToLeftTexts(DocRtlEntryStyleName, DocRtlEntryDisplayName,
+					WritingSystemServices.kwsAnal, MakeEnglishNoteWithHebrewRun),
+				Is.Empty);
 		}
 
 		[Test]

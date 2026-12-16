@@ -3047,7 +3047,7 @@ namespace SIL.FieldWorks.XWorks
 			else
 			{
 				// use the passed in writing system unless null
-				// otherwise use the first option from the DictionaryNodeWritingSystemOptions or english if the options are null
+				// otherwise use the one found for a string of several runs
 				var bldr = settings.ContentGenerator.CreateFragment();
 				try
 				{
@@ -3056,9 +3056,10 @@ namespace SIL.FieldWorks.XWorks
 						var rightToLeft = settings.RightToLeft;
 						if (fieldValue.RunCount > 1)
 						{
-							writingSystem = writingSystem ?? GetLanguageFromFirstOption(config.DictionaryNodeOptions as DictionaryNodeWritingSystemOptions,
-																settings.Cache);
-							settings.ContentGenerator.StartMultiRunString(writer, config, settings, writingSystem);
+							var isGuess = false;
+							if (writingSystem == null)
+								writingSystem = GetLanguageForMultiRunString(fieldValue, config, settings.Cache, out isGuess);
+							settings.ContentGenerator.StartMultiRunString(writer, config, settings, writingSystem, isGuess);
 							var wsRtl = settings.Cache.WritingSystemFactory.get_Engine(writingSystem).RightToLeftScript;
 							if (rightToLeft != wsRtl)
 							{
@@ -3419,18 +3420,82 @@ namespace SIL.FieldWorks.XWorks
 		}
 
 		/// <summary>
-		/// This method returns the lang attribute value from the first selected writing system in the given options.
-		/// It defaults to English if no options are given.
+		/// Gets the lang attribute value for a string of several runs: the first
+		/// selected writing system of the node's options. A node without options takes
+		/// the direction its runs share. For runs of both directions it takes the
+		/// writing system of its custom field, or English where no field names one;
+		/// only then is <paramref name="isGuess"/> true. A run without letters, such as
+		/// a space or a number, counts only in a string that has no letters at all.
 		/// </summary>
-		/// <param name="wsOptions"></param>
-		/// <param name="cache"></param>
-		/// <returns></returns>
-		private static string GetLanguageFromFirstOption(DictionaryNodeWritingSystemOptions wsOptions, LcmCache cache)
+		private static string GetLanguageForMultiRunString(ITsString fieldValue,
+			ConfigurableDictionaryNode config, LcmCache cache, out bool isGuess)
 		{
+			isGuess = false;
+			var wsOptions = config.DictionaryNodeOptions as DictionaryNodeWritingSystemOptions;
+			if (wsOptions != null)
+				return GetLanguageFromFirstWs(wsOptions, cache);
+
 			const string defaultLang = "en";
-			if (wsOptions == null)
-				return defaultLang;
-			return GetLanguageFromFirstWs(wsOptions, cache);
+			var wsFactory = cache.WritingSystemFactory;
+			var fieldLang = GetLanguageFromCustomField(config, cache);
+			var allRuns = Enumerable.Range(0, fieldValue.RunCount).ToList();
+			var runsWithLetters = allRuns.Where(i => HasLetter(fieldValue.get_RunText(i))).ToList();
+			var runLangs = (runsWithLetters.Count > 0 ? runsWithLetters : allRuns)
+				.Select(i => wsFactory.GetStrFromWs(fieldValue.get_WritingSystem(i))).ToList();
+			var firstRunRtl = wsFactory.get_Engine(runLangs[0]).RightToLeftScript;
+			if (runLangs.Any(lang => wsFactory.get_Engine(lang).RightToLeftScript != firstRunRtl))
+			{
+				isGuess = fieldLang == null;
+				return fieldLang ?? defaultLang;
+			}
+			// Runs that agree keep their direction, even when the field names a writing
+			// system of the other direction.
+			var fieldAgrees = fieldLang != null
+				&& wsFactory.get_Engine(fieldLang).RightToLeftScript == firstRunRtl;
+			return fieldAgrees ? fieldLang : runLangs[0];
+		}
+
+		private static bool HasLetter(string text)
+		{
+			if (string.IsNullOrEmpty(text))
+				return false;
+			for (var i = 0; i < text.Length; i += char.IsSurrogatePair(text, i) ? 2 : 1)
+			{
+				if (char.IsLetter(text, i))
+					return true;
+			}
+			return false;
+		}
+
+		/// <summary>
+		/// Gets the lang attribute value for the writing system that the definition of a
+		/// custom field names for its text.
+		/// </summary>
+		/// <returns>null when the node is not for a custom field, or its field names no
+		/// single writing system.</returns>
+		private static string GetLanguageFromCustomField(ConfigurableDictionaryNode config, LcmCache cache)
+		{
+			if (!config.IsCustomField)
+				return null;
+			// A node with a SubField shows a custom field of the entry that its
+			// FieldDescription leads to.
+			var flid = config.SubField == null
+				? GetCustomFieldFlid(config, cache, GetClassNameForCustomFieldParent(config, cache))
+				: GetCustomFieldFlid(config, cache, LexEntryTags.kClassName, config.SubField);
+			if (flid == 0)
+				return null;
+			var fieldWs = cache.MetaDataCacheAccessor.GetFieldWs(flid);
+			switch (fieldWs)
+			{
+				case WritingSystemServices.kwsAnal:
+					fieldWs = cache.DefaultAnalWs;
+					break;
+				case WritingSystemServices.kwsVern:
+					fieldWs = cache.DefaultVernWs;
+					break;
+			}
+			// Any other value below one names no single writing system.
+			return fieldWs > 0 ? cache.WritingSystemFactory.GetStrFromWs(fieldWs) : null;
 		}
 
 		/// <summary>

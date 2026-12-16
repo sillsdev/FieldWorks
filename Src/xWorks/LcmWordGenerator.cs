@@ -1000,7 +1000,7 @@ namespace SIL.FieldWorks.XWorks
 
 			/// <summary>
 			/// True while the writer holds a string of several runs whose writing system is
-			/// only a guess, because its node has no writing system options.
+			/// only a guess.
 			/// </summary>
 			internal bool StringWritingSystemIsGuess { get; set; }
 		}
@@ -1402,12 +1402,9 @@ namespace SIL.FieldWorks.XWorks
 			return new WordFragmentWriter((DocFragment)frag);
 		}
 
-		public void StartMultiRunString(IFragmentWriter writer, ConfigurableDictionaryNode config, ConfiguredLcmGenerator.GeneratorSettings settings, string writingSystem)
+		public void StartMultiRunString(IFragmentWriter writer, ConfigurableDictionaryNode config, ConfiguredLcmGenerator.GeneratorSettings settings, string writingSystem, bool writingSystemIsGuess)
 		{
-			// A string of a node without writing system options is handed over as English
-			// text, whatever its runs are in.
-			((WordFragmentWriter)writer).StringWritingSystemIsGuess =
-				!(config.DictionaryNodeOptions is DictionaryNodeWritingSystemOptions);
+			((WordFragmentWriter)writer).StringWritingSystemIsGuess = writingSystemIsGuess;
 		}
 		public void EndMultiRunString(IFragmentWriter writer)
 		{

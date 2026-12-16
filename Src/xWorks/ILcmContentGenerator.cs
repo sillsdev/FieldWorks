@@ -29,7 +29,13 @@ namespace SIL.FieldWorks.XWorks
 		IFragment CreateFragment();
 		IFragment CreateFragment(string str);
 		IFragmentWriter CreateWriter(IFragment fragment);
-		void StartMultiRunString(IFragmentWriter writer, ConfigurableDictionaryNode config, ConfiguredLcmGenerator.GeneratorSettings settings, string writingSystem);
+		/// <summary>
+		/// Starts a string of several runs. <paramref name="writingSystemIsGuess"/> is true
+		/// when no writing system could be found for the string. In that case
+		/// <paramref name="writingSystem"/> is only the placeholder "en" and does not
+		/// tell the language of the text.
+		/// </summary>
+		void StartMultiRunString(IFragmentWriter writer, ConfigurableDictionaryNode config, ConfiguredLcmGenerator.GeneratorSettings settings, string writingSystem, bool writingSystemIsGuess);
 		void EndMultiRunString(IFragmentWriter writer);
 		void StartBiDiWrapper(IFragmentWriter writer, ConfigurableDictionaryNode config, ConfiguredLcmGenerator.GeneratorSettings settings, bool rightToLeft);
 		void EndBiDiWrapper(IFragmentWriter writer);

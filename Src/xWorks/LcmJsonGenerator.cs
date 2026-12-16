@@ -149,7 +149,7 @@ namespace SIL.FieldWorks.XWorks
 			return new JsonFragmentWriter(((StringFragment)bldr).StrBuilder);
 		}
 
-		public void StartMultiRunString(IFragmentWriter writer, ConfigurableDictionaryNode config, ConfiguredLcmGenerator.GeneratorSettings settings, string writingSystem)
+		public void StartMultiRunString(IFragmentWriter writer, ConfigurableDictionaryNode config, ConfiguredLcmGenerator.GeneratorSettings settings, string writingSystem, bool writingSystemIsGuess)
 		{
 		}
 
