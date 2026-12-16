@@ -13,7 +13,7 @@ namespace SIL.FieldWorks.XWorks.MorphologyEditor
 	/// <summary>
 	/// Pins how <see cref="RuleFormulaControl.SyncSharedPrefix"/> and
 	/// <see cref="RuleFormulaControl.SyncSharedPrefixes"/> keep the shared prefix on generated
-	/// natural class names in line with how many rules use each class.
+	/// natural class names in line with how many users each class has.
 	/// </summary>
 	[TestFixture]
 	public class RuleFormulaControlSharedPrefixSyncTests : RuleFormulaVcTestBase
