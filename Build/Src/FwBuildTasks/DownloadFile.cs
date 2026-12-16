@@ -47,6 +47,13 @@ namespace FwBuildTasks
 		/// <summary>Credential for HTTP authentication</summary>
 		public string Password { get; set; }
 
+		/// <summary>
+		/// When true, a server that answers but has no such file yields a warning, and the task
+		/// succeeds without a local file. Failing to reach the server still fails the task once
+		/// retries run out.
+		/// </summary>
+		public bool WarnIfNotFound { get; set; }
+
 		public override bool Execute()
 		{
 			var localPathname = Path.Combine(DownloadsDir, LocalFilename ?? GetFilenameFromUrl(Address));
@@ -74,7 +81,7 @@ namespace FwBuildTasks
 				// This doesn't seem to work reliably..can return true even when only network cable is unplugged.
 				// Left in in case it works in some cases. But the main way of dealing with disconnect is the
 				// same algorithm in the WebException handler.
-				if (!System.Net.NetworkInformation.NetworkInterface.GetIsNetworkAvailable())
+				if (!IsNetworkAvailable())
 				{
 					if (File.Exists(localPathname))
 					{
@@ -106,6 +113,11 @@ namespace FwBuildTasks
 					Log.LogWarning("Could not download {0}; using local file.", remoteUrl);
 					return true; // don't stop or delay the build
 				}
+				if (success == Result.FinalFailure && WarnIfNotFound)
+				{
+					Log.LogWarning("{0} was not found on the server and there is no local copy; continuing without it.", remoteUrl);
+					return true;
+				}
 				if (success == Result.FinalFailure || retries <= 0)
 					break; // log error and return false
 
@@ -119,12 +131,18 @@ namespace FwBuildTasks
 			return false; // The build can't continue without the local file
 		}
 
+		/// <summary>Reports whether the machine has a network connection.</summary>
+		protected virtual bool IsNetworkAvailable()
+		{
+			return System.Net.NetworkInformation.NetworkInterface.GetIsNetworkAvailable();
+		}
+
 		/// <summary>
 		/// Downloads the file from remoteFilename to localFilename, using the specified username and password, if any.
 		/// Does not throw or log errors (only warns). Retrying or marking an utter failure is the client's responsibility.
 		/// Returns the number of bytes processed (0 if the file was up-to-date).
 		/// </summary>
-		public Result DoDownloadFile(string remoteFilename, string localFilename, string httpUsername, string httpPassword)
+		public virtual Result DoDownloadFile(string remoteFilename, string localFilename, string httpUsername, string httpPassword)
 		{
 			// Assign values to these objects here so that they can
 			// be referenced in the finally block
