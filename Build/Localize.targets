@@ -237,11 +237,15 @@ To update localizations, liblcm must be cloned locally to the location specified
 		</ItemGroup>
 		<XliffToGoldEtic XliffSourceFiles="@(GEXliffFiles)" OutputXml="$(OutputXml)" />
 	</Target>
+	<!--
+		A locale that SLDR has no LDML for gets no template file instead of failing the build.
+	-->
 	<Target Name="updateOneTemplateLdmlFile">
 		<DownloadFile
 			Address="$(SldrUrl)$(Locale)"
 			DownloadsDir="$(fwrt)/DistFiles/Templates"
 			LocalFilename="$(Locale).ldml"
+			WarnIfNotFound="true"
 		/>
 	</Target>
 	<!-- Create and zip LocalizedLists-*.xml files to DistFiles/Templates -->
