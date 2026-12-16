@@ -195,6 +195,10 @@ namespace SIL.FieldWorks.XWorks
 				}
 				col?.Dispose();
 
+				// The style collection is emptied before the page headers are written, so
+				// the directions of the guideword styles are read here.
+				var rightToLeftGuidewordStyles = GetRightToLeftGuidewordStyles(firstGuidewordStyles);
+
 				// Set the last section of the document to be two columns and add the page headers. (The last section
 				// is all the entries after the last letter header.) For the last section this information is stored
 				// differently than for all the other sections:
@@ -284,7 +288,7 @@ namespace SIL.FieldWorks.XWorks
 				var headerParts = MasterFragment.mainDocPart.HeaderParts;
 				if (!headerParts.Any())
 				{
-					AddPageHeaderPartsToPackage(MasterFragment.DocFrag, firstGuidewordStyles);
+					AddPageHeaderPartsToPackage(MasterFragment.DocFrag, firstGuidewordStyles, rightToLeftGuidewordStyles);
 				}
 
 				// Add document settings
@@ -987,6 +991,18 @@ namespace SIL.FieldWorks.XWorks
 			internal IFragment TableTitleContent { get; set; }
 			internal int TableColumns { get; set; }
 			internal int RowColumns { get; set; }
+
+			/// <summary>
+			/// The directions of the open direction wrappers, innermost on top. True is
+			/// right to left.
+			/// </summary>
+			internal Stack<bool> BiDiWrappers { get; } = new Stack<bool>();
+
+			/// <summary>
+			/// True while the writer holds a string of several runs whose writing system is
+			/// only a guess, because its node has no writing system options.
+			/// </summary>
+			internal bool StringWritingSystemIsGuess { get; set; }
 		}
 		#endregion WordFragmentWriter class
 
@@ -1344,14 +1360,16 @@ namespace SIL.FieldWorks.XWorks
 			}
 
 			// Create a run with the correct style.
+			// The writing system named for the value is not always its text's own, so
+			// the run is marked right to left only in a right to left dictionary.
 			var writer = CreateWriter(propFrag);
-			StartRun(writer, nodeList, settings, writingSystem, true);
+			var wsId = Cache.LanguageWritingSystemFactoryAccessor.GetWsFromStr(writingSystem);
+			StartRun(writer, nodeList, wsId, true, IsBidi && IsWritingSystemRightToLeft(Cache, wsId));
 
 			// Add the content to the run.
 			AddToRunContent(writer, content);
 
 			var config = nodeList.Last();
-			var wsId = Cache.LanguageWritingSystemFactoryAccessor.GetWsFromStr(writingSystem);
 			// Add Before text.
 			if (!string.IsNullOrEmpty(config.Before))
 			{
@@ -1386,28 +1404,58 @@ namespace SIL.FieldWorks.XWorks
 
 		public void StartMultiRunString(IFragmentWriter writer, ConfigurableDictionaryNode config, ConfiguredLcmGenerator.GeneratorSettings settings, string writingSystem)
 		{
-			return;
+			// A string of a node without writing system options is handed over as English
+			// text, whatever its runs are in.
+			((WordFragmentWriter)writer).StringWritingSystemIsGuess =
+				!(config.DictionaryNodeOptions is DictionaryNodeWritingSystemOptions);
 		}
 		public void EndMultiRunString(IFragmentWriter writer)
 		{
-			return;
+			((WordFragmentWriter)writer).StringWritingSystemIsGuess = false;
 		}
 		public void StartBiDiWrapper(IFragmentWriter writer, ConfigurableDictionaryNode config, ConfiguredLcmGenerator.GeneratorSettings settings, bool rightToLeft)
 		{
-			return;
+			((WordFragmentWriter)writer).BiDiWrappers.Push(rightToLeft);
 		}
 		public void EndBiDiWrapper(IFragmentWriter writer)
 		{
-			return;
+			var wrappers = ((WordFragmentWriter)writer).BiDiWrappers;
+			if (wrappers.Count > 0)
+			{
+				wrappers.Pop();
+			}
 		}
 		/// <summary>
-		/// Add a new run to the writers WordFragment DocBody.
+		/// Adds a new run for text of a string to the writer's fragment. The run takes the
+		/// direction of the wrapper open round its string, or else of its own writing system.
+		/// In a string whose writing system is a guess, a run is marked right to left only
+		/// when its own writing system and the dictionary both are.
 		/// </summary>
 		public void StartRun(IFragmentWriter writer, List<ConfigurableDictionaryNode> nodeList,
 			ConfiguredLcmGenerator.GeneratorSettings settings, string writingSystem, bool first)
 		{
-			var run = new WP.Run();
 			var wsId = Cache.LanguageWritingSystemFactoryAccessor.GetWsFromStr(writingSystem);
+			var wordWriter = (WordFragmentWriter)writer;
+			var rightToLeft = IsWritingSystemRightToLeft(Cache, wsId);
+			if (wordWriter.StringWritingSystemIsGuess)
+			{
+				rightToLeft = rightToLeft && IsBidi;
+			}
+			else if (wordWriter.BiDiWrappers.Count > 0)
+			{
+				rightToLeft = wordWriter.BiDiWrappers.Peek();
+			}
+			StartRun(writer, nodeList, wsId, first, rightToLeft);
+		}
+
+		/// <summary>
+		/// Adds a new run to the writer's fragment, after the node's between text unless the
+		/// run is the first.
+		/// </summary>
+		private void StartRun(IFragmentWriter writer, List<ConfigurableDictionaryNode> nodeList, int wsId,
+			bool first, bool rightToLeft)
+		{
+			var run = new WP.Run();
 			string nodePath = CssGenerator.GetNodePath(nodeList);
 
 			// The calls to 'TryGet' and 'Add' need to be in the same lock.
@@ -1423,7 +1471,7 @@ namespace SIL.FieldWorks.XWorks
 				{
 					uniqueDisplayName = s_styleCollection.AddStyles(nodeList, wsId);
 				}
-				run.Append(GenerateRunProperties(uniqueDisplayName));
+				run.Append(GenerateRunProperties(uniqueDisplayName, rightToLeft));
 			}
 
 			// Add Between text, if it is not the first item.
@@ -1555,16 +1603,18 @@ namespace SIL.FieldWorks.XWorks
 			{
 				WP.Run tableRun = (WP.Run)run.CloneNode(true);
 
-				// Add Bold for headers.
+				// Add Bold for headers. A run marked right to left is drawn bold only when
+				// the complex script bold is set as well.
 				if (isHead)
 				{
 					if (tableRun.RunProperties != null)
 					{
 						tableRun.RunProperties.Bold = new WP.Bold();
+						tableRun.RunProperties.BoldComplexScript = new WP.BoldComplexScript();
 					}
 					else
 					{
-						WP.RunProperties runProps = new WP.RunProperties(new WP.Bold());
+						WP.RunProperties runProps = new WP.RunProperties(new WP.Bold(), new WP.BoldComplexScript());
 						// Prepend runProps so it appears before any text elements contained in the run
 						tableRun.PrependChild<WP.RunProperties>(runProps);
 					}
@@ -2084,15 +2134,63 @@ namespace SIL.FieldWorks.XWorks
 		}
 
 		// Add the page HeaderParts to the document.
-		public static void AddPageHeaderPartsToPackage(WordprocessingDocument doc, List<string> guidewordStyles)
+		public static void AddPageHeaderPartsToPackage(WordprocessingDocument doc, List<string> guidewordStyles,
+			ICollection<string> rightToLeftGuidewordStyles)
 		{
 			// Generate header for even pages.
 			HeaderPart even = doc.MainDocumentPart.AddNewPart<HeaderPart>(WordStylesGenerator.PageHeaderIdEven);
-			GenerateHeaderPartContent(even, true, guidewordStyles);
+			GenerateHeaderPartContent(even, true, guidewordStyles, rightToLeftGuidewordStyles);
 
 			// Generate header for odd pages.
 			HeaderPart odd = doc.MainDocumentPart.AddNewPart<HeaderPart>(WordStylesGenerator.PageHeaderIdOdd);
-			GenerateHeaderPartContent(odd, false, guidewordStyles);
+			GenerateHeaderPartContent(odd, false, guidewordStyles, rightToLeftGuidewordStyles);
+		}
+
+		/// <summary>
+		/// Gets the guideword styles whose writing system is right to left. Styles of before,
+		/// after and between text are never included: that text only separates the pieces of
+		/// a guideword, and a page header shows it unmarked.
+		/// </summary>
+		private static HashSet<string> GetRightToLeftGuidewordStyles(List<string> guidewordStyles)
+		{
+			var rightToLeftStyles = new HashSet<string>();
+			if (guidewordStyles == null)
+			{
+				return rightToLeftStyles;
+			}
+
+			foreach (string style in guidewordStyles)
+			{
+				if (!string.IsNullOrEmpty(style) && !style.Contains(WordStylesGenerator.BeforeAfterBetween) &&
+					s_styleCollection.GetCharacterElement(style).WritingSystemIsRtl)
+				{
+					rightToLeftStyles.Add(style);
+				}
+			}
+			return rightToLeftStyles;
+		}
+
+		/// <summary>
+		/// Creates the elements of a field that shows a guideword. A right to left guideword
+		/// is written as a field of several runs, because Word gives a field's result the
+		/// direction of the run that holds the field's instruction.
+		/// </summary>
+		private static OpenXmlElement[] CreateGuidewordField(string instruction, bool rightToLeft)
+		{
+			if (!rightToLeft)
+			{
+				return new OpenXmlElement[] { new SimpleField() { Instruction = instruction } };
+			}
+
+			WP.Run CreateRightToLeftRun(OpenXmlElement content) =>
+				new WP.Run(new WP.RunProperties(new RightToLeftText()), content);
+			var fieldCode = new FieldCode(" " + instruction + " ") { Space = SpaceProcessingModeValues.Preserve };
+			return new OpenXmlElement[]
+			{
+				CreateRightToLeftRun(new FieldChar() { FieldCharType = FieldCharValues.Begin }),
+				CreateRightToLeftRun(fieldCode),
+				CreateRightToLeftRun(new FieldChar() { FieldCharType = FieldCharValues.End })
+			};
 		}
 
 		/// <summary>
@@ -2101,8 +2199,12 @@ namespace SIL.FieldWorks.XWorks
 		/// <param name="part">HeaderPart to modify.</param>
 		/// <param name="even">True = generate content for even pages.
 		///                    False = generate content for odd pages.</param>
-		/// <param name="guidewordStyle">The style that will be used to find the first or last guideword on the page.</param>
-		private static void GenerateHeaderPartContent(HeaderPart part, bool even, List<string> guidewordStyles)
+		/// <param name="guidewordStyles">
+		/// The styles whose text is the first or last guideword on the page.</param>
+		/// <param name="rightToLeftGuidewordStyles">
+		/// The guideword styles whose fields are marked right to left.</param>
+		private static void GenerateHeaderPartContent(HeaderPart part, bool even, List<string> guidewordStyles,
+			ICollection<string> rightToLeftGuidewordStyles)
 		{
 			ParagraphStyleId paraStyleId = new ParagraphStyleId() { Val = WordStylesGenerator.PageHeaderStyleName };
 			Paragraph para = new Paragraph(new ParagraphProperties(paraStyleId));
@@ -2116,10 +2218,8 @@ namespace SIL.FieldWorks.XWorks
 					{
 						if (!string.IsNullOrEmpty(style))
 						{
-							para.Append(new SimpleField()
-							{
-								Instruction = "STYLEREF \"" + style + "\" \\* MERGEFORMAT"
-							});
+							para.Append(CreateGuidewordField("STYLEREF \"" + style + "\" \\* MERGEFORMAT",
+								rightToLeftGuidewordStyles.Contains(style)));
 						}
 					}
 				}
@@ -2140,10 +2240,8 @@ namespace SIL.FieldWorks.XWorks
 					{
 						if (!string.IsNullOrEmpty(style))
 						{
-							para.Append(new SimpleField()
-							{
-								Instruction = "STYLEREF \"" + style + "\" \\l \\* MERGEFORMAT"
-							});
+							para.Append(CreateGuidewordField("STYLEREF \"" + style + "\" \\l \\* MERGEFORMAT",
+								rightToLeftGuidewordStyles.Contains(style)));
 						}
 					}
 				}
@@ -2823,20 +2921,23 @@ namespace SIL.FieldWorks.XWorks
 
 		/// <summary>
 		/// Deletes the existing run properties and creates new run properties; setting the
-		/// style name and right to left flag.
+		/// style name and keeping the run's right to left flag.
 		/// </summary>
+		/// <param name="run">The run to give the new properties.</param>
 		/// <param name="uniqueDisplayName">The new style name.</param>
 		public void ResetRunProperties(Run run, string uniqueDisplayName)
 		{
+			var rightToLeft = run.RunProperties?.RightToLeftText != null;
 			if (run.RunProperties != null)
 			{
 				run.RemoveChild(run.RunProperties);
 			}
-			run.RunProperties = GenerateRunProperties(uniqueDisplayName);
+			run.RunProperties = GenerateRunProperties(uniqueDisplayName, rightToLeft);
 		}
 
 		/// <summary>
-		/// Generate the run properties.  Sets the style name and right to left flag.
+		/// Generate the run properties.  Sets the style name and right to left flag. The flag
+		/// is set when the dictionary and the style's writing system are both right to left.
 		/// </summary>
 		/// <param name="uniqueDisplayName">The style name.</param>
 		public static RunProperties GenerateRunProperties(string uniqueDisplayName)
@@ -2846,14 +2947,25 @@ namespace SIL.FieldWorks.XWorks
 				return new RunProperties();
 			}
 
-			var runProp = new RunProperties(new RunStyle() { Val = uniqueDisplayName });
-			if (IsBidi)
+			var rightToLeft = IsBidi && s_styleCollection.GetCharacterElement(uniqueDisplayName).WritingSystemIsRtl;
+			return GenerateRunProperties(uniqueDisplayName, rightToLeft);
+		}
+
+		/// <summary>
+		/// Generate the run properties.  Sets the style name and, if asked, the right to left
+		/// flag.
+		/// </summary>
+		private static RunProperties GenerateRunProperties(string uniqueDisplayName, bool rightToLeft)
+		{
+			if (string.IsNullOrEmpty(uniqueDisplayName))
 			{
-				CharacterElement elem = s_styleCollection.GetCharacterElement(uniqueDisplayName);
-				if (elem.WritingSystemIsRtl)
-				{
-					runProp.RightToLeftText = new RightToLeftText();
-				}
+				return new RunProperties();
+			}
+
+			var runProp = new RunProperties(new RunStyle() { Val = uniqueDisplayName });
+			if (rightToLeft)
+			{
+				runProp.RightToLeftText = new RightToLeftText();
 			}
 			return runProp;
 		}
