@@ -1163,9 +1163,9 @@ namespace SIL.FieldWorks.Common.FwAvalonia.Detail
 				Spacing = FwAvaloniaDensity.ChooserGearGap,
 				Children = { _valueText }
 			};
-			// One test gates both the arrow and the picker, so the arrow marks exactly the rows a
-			// click opens a picker on. Always shown, like the WinForms combo arrow; only the gear
-			// waits for hover.
+			// The arrow marks exactly the rows a click opens a picker on, so one condition
+			// decides both. Always shown, like the WinForms combo arrow; only the gear waits
+			// for hover.
 			var opensPicker = editContext != null && field.IsEditable;
 			if (opensPicker)
 			{

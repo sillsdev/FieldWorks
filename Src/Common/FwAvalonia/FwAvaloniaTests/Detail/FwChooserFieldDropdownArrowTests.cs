@@ -21,9 +21,9 @@ using SIL.FieldWorks.Common.FwAvalonia.ViewDefinition;
 namespace FwAvaloniaTests.Detail
 {
 	/// <summary>
-	/// LT-22666: an editable chooser row such as Grammatical Info or Morph Type draws a
-	/// dropdown arrow after its value, as the WinForms combo box does. The arrow is part of
-	/// the click surface and opens the same picker as the value.
+	/// LT-22666: a chooser row such as Grammatical Info or Morph Type draws a dropdown arrow
+	/// after its value, as the WinForms combo box does, exactly when a click on the row opens a
+	/// picker. A click on the arrow opens the same picker as a click on the value.
 	/// </summary>
 	[TestFixture]
 	public class FwChooserFieldDropdownArrowTests
@@ -64,12 +64,14 @@ namespace FwAvaloniaTests.Detail
 			Assert.That(chooser.DropdownArrow, Is.Not.Null, "an editable chooser draws an arrow");
 			Assert.That(chooser.GetVisualDescendants().Contains(chooser.DropdownArrow), Is.True,
 				"the arrow is inside the row");
-			Assert.That(chooser.DropdownArrow.IsEffectivelyVisible, Is.True);
+			Assert.That(chooser.DropdownArrow.IsEffectivelyVisible, Is.True,
+				"the arrow is visible with no pointer over the row");
 			Assert.That(chooser.DropdownArrow.Opacity, Is.EqualTo(1),
-				"the arrow shows without hovering, as the WinForms combo box arrow did");
+				"the arrow shows without hovering, as the WinForms combo box arrow does");
 			Assert.That(chooser.HoverAffordances, Does.Not.Contain(chooser.DropdownArrow),
-				"hover reveal never hides the arrow");
-			Assert.That(chooser.DropdownArrow.Bounds.Width, Is.GreaterThan(0));
+				"the arrow is not a hover affordance, so hover reveal never hides it");
+			Assert.That(chooser.DropdownArrow.Bounds.Width, Is.GreaterThan(0),
+				"the arrow takes up room in the row's layout");
 
 			var value = chooser.GetVisualDescendants().OfType<TextBlock>()
 				.Single(t => t.Text == "Noun");
@@ -95,8 +97,9 @@ namespace FwAvaloniaTests.Detail
 			window.MouseUp(center.Value, MouseButton.Left);
 			Dispatcher.UIThread.RunJobs();
 
-			Assert.That(flyout.IsOpen, Is.True, "a click on the arrow opens the picker");
-			Assert.That(flyout.Content, Is.TypeOf<FwOptionChooser>());
+			Assert.That(flyout.IsOpen, Is.True, "a click on the arrow opens the row's picker");
+			Assert.That(flyout.Content, Is.TypeOf<FwOptionChooser>(),
+				"the same option picker a click on the value opens");
 		}
 
 		[AvaloniaTest]
@@ -109,11 +112,34 @@ namespace FwAvaloniaTests.Detail
 			Assert.That(chooser.ValueText, Is.Empty, "precondition: nothing chosen yet");
 			Assert.That(chooser.DropdownArrow, Is.Not.Null,
 				"an empty row is still a dropdown, and the arrow is all it shows");
-			Assert.That(chooser.DropdownArrow.IsEffectivelyVisible, Is.True);
+			Assert.That(chooser.DropdownArrow.IsEffectivelyVisible, Is.True,
+				"the arrow is visible on the empty row");
 		}
 
 		[AvaloniaTest]
-		public void ChooserThatCannotEdit_DrawsNoArrow()
+		public void TheConfigureGear_SitsAfterTheArrow()
+		{
+			var field = new DetailField("test/MorphType", "Morph Type", "MorphType", null,
+				DetailFieldKind.Chooser, EditorClassification.Known, "MorphType", null,
+				HostRouting.Inherit, null,
+				new List<DetailChoiceOption> { new DetailChoiceOption("r", "root") }, "r",
+				chooserLinks: new List<DetailChooserLink>
+				{
+					new DetailChooserLink("Edit the Morpheme Types list", "morphTypeEdit")
+				});
+			var chooser = new FwChooserField(field, "MorphType", new FakeDetailEditContext(),
+				request => { });
+			Show(chooser);
+
+			var gear = chooser.HoverAffordances.Single();
+			var arrowLeft = chooser.DropdownArrow.TranslatePoint(new Point(0, 0), chooser);
+			var gearLeft = gear.TranslatePoint(new Point(0, 0), chooser);
+			Assert.That(gearLeft.Value.X, Is.GreaterThan(arrowLeft.Value.X),
+				"the order is value, arrow, then the hover-revealed configure gear");
+		}
+
+		[AvaloniaTest]
+		public void ChooserThatOpensNoPicker_DrawsNoArrow()
 		{
 			var readOnly = new FwChooserField(
 				ChooserField("Morph Type", "MorphType", "n", isEditable: false), "MorphType",
@@ -121,10 +147,12 @@ namespace FwAvaloniaTests.Detail
 			var noContext = new FwChooserField(ChooserField("Morph Type", "MorphType", "n"),
 				"MorphType", null);
 
-			Assert.That(readOnly.Flyout, Is.Null, "precondition: a read-only row has no picker");
-			Assert.That(readOnly.DropdownArrow, Is.Null, "no picker, no arrow");
-			Assert.That(noContext.Flyout, Is.Null, "precondition: no edit context, no picker");
-			Assert.That(noContext.DropdownArrow, Is.Null, "no picker, no arrow");
+			Assert.That(readOnly.Flyout, Is.Null,
+				"precondition: a field that is not editable opens no picker");
+			Assert.That(readOnly.DropdownArrow, Is.Null, "no picker, so no arrow");
+			Assert.That(noContext.Flyout, Is.Null,
+				"precondition: a row with no edit context only displays its value");
+			Assert.That(noContext.DropdownArrow, Is.Null, "no picker, so no arrow");
 		}
 
 		[AvaloniaTest]
@@ -146,9 +174,9 @@ namespace FwAvaloniaTests.Detail
 			var window = Show(rows);
 
 			Assert.That(text.GetVisualDescendants().OfType<Path>().Any(), Is.False,
-				"a text row draws no arrow");
-			Assert.That(morphType.DropdownArrow, Is.Not.Null);
-			Assert.That(msa.DropdownArrow, Is.Not.Null);
+				"the text row draws no shapes at all, so it has no arrow");
+			Assert.That(morphType.DropdownArrow, Is.Not.Null, "the Morph Type row has an arrow");
+			Assert.That(msa.DropdownArrow, Is.Not.Null, "the Grammatical Info. row has an arrow");
 
 			DialogSnapshot.Capture(window, "LT-22666-01-chooser-rows-with-arrows");
 		}
