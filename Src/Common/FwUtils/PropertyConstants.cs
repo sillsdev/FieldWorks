@@ -33,7 +33,6 @@ namespace SIL.FieldWorks.Common.FwUtils
 		public const string ShowHiddenFieldsSpecificPrefix = "ShowHiddenFields-";
 		public const string ShowInvisibleSpaces = "ShowInvisibleSpaces";
 		public const string ShowRecordList = "ShowRecordList";
-		public const string SortedByLength = "SortedByLength";
 		public const string ToolForAreaNamed_lexicon = "ToolForAreaNamed_lexicon";
 		public const string ToolForAreaPrefix = "ToolForAreaNamed_";
 		public const string WritingSystemHvo = "WritingSystemHvo";

@@ -120,11 +120,13 @@ namespace XCore
 		//		abstract public void HandleClick();
 
 		/// <summary>
-		/// The window's command authorities, which answer this item ahead of the mediator; null
-		/// in a menu raised on a target, which answers for that target.
+		/// What answers this item ahead of the mediator: the window's command authorities, or in
+		/// a menu raised on a target, that target's own authority. Null when there is none.
 		/// </summary>
 		protected ICommandAuthority CommandAuthority
-			=> m_parent != null && m_parent.IsInMenuRaisedOnTarget ? null : CommandAuthorities.Of(m_propertyTable);
+			=> m_parent != null && m_parent.IsInMenuRaisedOnTarget
+				? m_parent.MenuTargetAuthority
+				: CommandAuthorities.Of(m_propertyTable);
 
 		protected override void Populate()
 		{

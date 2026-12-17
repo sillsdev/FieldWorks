@@ -219,6 +219,18 @@ namespace XCore
 		/// <summary>Whether this group is, or is part of, a menu raised on a target.</summary>
 		public bool IsInMenuRaisedOnTarget => IsRaisedOnTarget || (m_parent != null && m_parent.IsInMenuRaisedOnTarget);
 
+		/// <summary>
+		/// The target's own answers to the items of a menu raised on it, asked ahead of the
+		/// mediator; null when the target answers through the mediator. Set, with
+		/// <see cref="IsRaisedOnTarget"/>, on the menu's root group.
+		/// </summary>
+		public ICommandAuthority TargetAuthority { get; set; }
+
+		/// <summary>
+		/// The target authority of the menu this group is, or is part of; null when it has none.
+		/// </summary>
+		public ICommandAuthority MenuTargetAuthority => TargetAuthority ?? m_parent?.MenuTargetAuthority;
+
 		/// -----------------------------------------------------------------------------------
 		/// <summary>
 		/// Initializes a new instance of the <see cref="ControlGroup"/> class.

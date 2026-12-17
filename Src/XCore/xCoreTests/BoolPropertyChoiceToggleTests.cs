@@ -20,7 +20,7 @@ namespace XCore
 	public class BoolPropertyChoiceToggleTests
 	{
 		private const string ToolProperty = PropertyConstants.ShowHiddenFieldsSpecificPrefix + "someTool";
-		private const string OtherProperty = "SortedByLength";
+		private const string OtherProperty = "toggledThing";
 
 		private static readonly string[] s_properties =
 		{
