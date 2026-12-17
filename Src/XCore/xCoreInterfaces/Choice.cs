@@ -430,6 +430,8 @@ namespace XCore
 			return propertyName == PropertyConstants.ShowHiddenFields
 				|| propertyName == PropertyConstants.ITexts_AddWordsToLexicon
 				|| propertyName == PropertyConstants.ShowFailingItems_lexiconClassifiedDictionary
+				|| propertyName == PropertyConstants.ShowInvisibleSpaces
+				|| propertyName == PropertyConstants.ClickInvisibleSpace
 				|| propertyName.StartsWith(PropertyConstants.ShowHiddenFieldsSpecificPrefix, StringComparison.Ordinal);
 		}
 

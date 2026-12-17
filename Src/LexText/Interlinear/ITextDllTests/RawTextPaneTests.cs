@@ -5,6 +5,7 @@
 using System.Windows.Forms;
 using System.Xml;
 using NUnit.Framework;
+using SIL.FieldWorks.Common.FwUtils;
 using SIL.LCModel;
 using SIL.LCModel.Core.Text;
 using SIL.LCModel.Infrastructure;
@@ -44,7 +45,6 @@ namespace SIL.FieldWorks.IText
 			m_mediator = new Mediator();
 			m_mediator.AddColleague(new ListeningColleague());
 			m_propertyTable = new PropertyTable(m_mediator);
-			// Reading a missing property stores and broadcasts its default
 			m_propertyTable.SetProperty("ShowInvisibleSpaces", false, false);
 			m_propertyTable.SetProperty("ClickInvisibleSpace", false, false);
 			m_pane =new TestRawTextPane(Cache, m_mediator, m_propertyTable, m_stText.Hvo);
@@ -91,13 +91,16 @@ namespace SIL.FieldWorks.IText
 		}
 
 		/// <summary>
-		/// Sets the property as the menu item's click does and delivers the broadcast to the
-		/// pane, so a test only counts the broadcasts the pane makes itself.
+		/// Sets the property as the menu item's click does and tells the pane, so a test only
+		/// counts the broadcasts the pane makes itself.
 		/// </summary>
 		private void ChooseMenuItem(string property, bool value)
 		{
 			m_propertyTable.SetProperty(property, value, false);
-			m_pane.OnPropertyChanged(property);
+			if (property == PropertyConstants.ShowInvisibleSpaces)
+				m_pane.ShowInvisibleSpacesChanged(value);
+			else
+				m_pane.ClickInvisibleSpaceChanged(value);
 		}
 
 		/// <summary>

@@ -16,6 +16,7 @@ namespace SIL.FieldWorks.Common.FwUtils
 		/// name follows it. No message in <see cref="EventConstants"/> starts with it.
 		/// </summary>
 		public const string ChangedMessagePrefix = "PropertyChanged:";
+		public const string ClickInvisibleSpace = "ClickInvisibleSpace";
 		public const string CurrentContentControl = "currentContentControl";
 		public const string CurrentContentControlObject = "currentContentControlObject";
 		public const string CurrentContentControlParameters = "currentContentControlParameters";
@@ -30,6 +31,7 @@ namespace SIL.FieldWorks.Common.FwUtils
 		public const string ShowFailingItems_lexiconClassifiedDictionary = "ShowFailingItems-lexiconClassifiedDictionary";
 		public const string ShowHiddenFields = "ShowHiddenFields";
 		public const string ShowHiddenFieldsSpecificPrefix = "ShowHiddenFields-";
+		public const string ShowInvisibleSpaces = "ShowInvisibleSpaces";
 		public const string ShowRecordList = "ShowRecordList";
 		public const string SortedByLength = "SortedByLength";
 		public const string ToolForAreaNamed_lexicon = "ToolForAreaNamed_lexicon";
