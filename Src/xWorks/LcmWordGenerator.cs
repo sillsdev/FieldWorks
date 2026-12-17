@@ -1030,9 +1030,8 @@ namespace SIL.FieldWorks.XWorks
 					// If the style is not in the collection, then add it.
 					else
 					{
-						s_styleCollection.TryGetCharacterStyle(nodePath, wsId, out CharacterElement existingStyle);
-						Debug.Assert(existingStyle != null);
-						var lastNodeUniqueName = existingStyle.UniqueDisplayName();
+						// The string need not have a run in its own writing system.
+						var lastNodeUniqueName = s_styleCollection.AddStyles(nodeList, wsId);
 						uniqueDisplayName = s_styleCollection.AddSpecialCharacterStyle(wsAbbrevStyleName,
 							WordStylesGenerator.WritingSystemDisplayName, lastNodeUniqueName, wsAbbrevNodePath, wsId);
 					}
