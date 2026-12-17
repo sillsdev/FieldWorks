@@ -1150,34 +1150,34 @@ namespace SIL.FieldWorks.Common.FwAvalonia.Detail
 			VerticalContentAlignment = VerticalAlignment.Center;
 			Background = FwAvaloniaDensity.TransparentBrush;
 			BorderThickness = new Thickness(0);
+			// A value wider than the cell is shortened with an ellipsis, so the arrow and gear
+			// after it stay in view.
 			_valueText = new TextBlock
 			{
 				Text = CurrentName(field),
+				TextTrimming = TextTrimming.CharacterEllipsis,
 				VerticalAlignment = VerticalAlignment.Center
 			};
 			FwSurfaceStyles.MarkValueText(_valueText);
 			ApplyEmptyValueWidth();
-			var content = new StackPanel
-			{
-				Orientation = Orientation.Horizontal,
-				Spacing = FwAvaloniaDensity.ChooserGearGap,
-				Children = { _valueText }
-			};
 			// The arrow marks exactly the rows a click opens a picker on, so one condition
 			// decides both. Always shown, like the WinForms combo arrow; only the gear waits
 			// for hover.
 			var opensPicker = editContext != null && field.IsEditable;
 			if (opensPicker)
-			{
 				_dropdownArrow = DetailChrome.CreateDropdownArrow();
-				content.Children.Add(_dropdownArrow);
-			}
 			// GEAR = CONFIGURE: only a resolved list-edit target draws the gear; clicking it
 			// dispatches the jump directly (a nested Button handles its own click, so the
 			// chooser's flyout does NOT open from a gear click).
 			_gear = DetailGearChrome.CreateConfigureGear(field, automationId, linkRequested);
+			// Value, arrow, gear from left to right. The arrow and gear are docked right and
+			// sized first, and the value fills what is left of the cell.
+			var content = new DockPanel { HorizontalSpacing = FwAvaloniaDensity.ChooserGearGap };
 			if (_gear != null)
-				content.Children.Add(_gear);
+				content.Children.Add(DockRight(_gear));
+			if (_dropdownArrow != null)
+				content.Children.Add(DockRight(_dropdownArrow));
+			content.Children.Add(_valueText);
 			Content = content;
 			// Read-only rows stay ENABLED because disabling the button would kill hover-reveal
 			// and disable the nested configure gear, which is navigation, not editing; only the
@@ -1329,6 +1329,12 @@ namespace SIL.FieldWorks.Common.FwAvalonia.Detail
 		}
 
 		// Only the empty row fills its cell; once it has text, the text is the target.
+		private static Control DockRight(Control control)
+		{
+			DockPanel.SetDock(control, Dock.Right);
+			return control;
+		}
+
 		private void ApplyEmptyValueWidth()
 			=> HorizontalAlignment = string.IsNullOrEmpty(_valueText.Text)
 				? HorizontalAlignment.Stretch

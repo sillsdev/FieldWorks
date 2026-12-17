@@ -11,6 +11,7 @@ using Avalonia.Headless;
 using Avalonia.Headless.NUnit;
 using Avalonia.Input;
 using Avalonia.Layout;
+using Avalonia.Media;
 using Avalonia.Threading;
 using Avalonia.VisualTree;
 using FwAvaloniaTests.VisualChecks;
@@ -136,6 +137,54 @@ namespace FwAvaloniaTests.Detail
 			var gearLeft = gear.TranslatePoint(new Point(0, 0), chooser);
 			Assert.That(gearLeft.Value.X, Is.GreaterThan(arrowLeft.Value.X),
 				"the order is value, arrow, then the hover-revealed configure gear");
+		}
+
+		[AvaloniaTest]
+		public void AValueWiderThanItsCell_IsShortened_SoTheArrowAndGearStayInView()
+		{
+			const string longName = "Inflectional affix attached to transitive verbs in the past";
+			var field = new DetailField("test/MSA", "Grammatical Info.", "MSA", null,
+				DetailFieldKind.Chooser, EditorClassification.Known, "MSA", null,
+				HostRouting.Inherit, null,
+				new List<DetailChoiceOption> { new DetailChoiceOption("long", longName) }, "long",
+				chooserLinks: new List<DetailChooserLink>
+				{
+					new DetailChooserLink("Edit the Grammatical Categories list", "posEdit")
+				});
+			var chooser = new FwChooserField(field, "MSA", new FakeDetailEditContext(),
+				request => { });
+			// Stands in for the detail view's value column, which is as wide as the pane allows
+			// and never scrolls sideways.
+			var cell = new Border
+			{
+				Width = 160,
+				HorizontalAlignment = HorizontalAlignment.Left,
+				Child = chooser
+			};
+			var window = Show(cell);
+
+			var rowRight = chooser.Bounds.Width;
+			Assert.That(rowRight, Is.LessThanOrEqualTo(160),
+				"precondition: the row is held to its cell");
+			var value = chooser.GetVisualDescendants().OfType<TextBlock>()
+				.Single(t => t.Text == longName);
+			var valueRight = value.TranslatePoint(new Point(value.Bounds.Width, 0), chooser);
+			var arrow = chooser.DropdownArrow;
+			var arrowLeft = arrow.TranslatePoint(new Point(0, 0), chooser);
+			var arrowRight = arrow.TranslatePoint(new Point(arrow.Bounds.Width, 0), chooser);
+			var gear = chooser.HoverAffordances.Single();
+			var gearRight = gear.TranslatePoint(new Point(gear.Bounds.Width, 0), chooser);
+
+			Assert.That(arrowRight.Value.X, Is.LessThanOrEqualTo(rowRight),
+				"the arrow stays inside the row, so the row still reads as a dropdown");
+			Assert.That(gearRight.Value.X, Is.LessThanOrEqualTo(rowRight),
+				"the configure gear stays inside the row too");
+			Assert.That(valueRight.Value.X, Is.LessThanOrEqualTo(arrowLeft.Value.X),
+				"the value gives up room to the arrow rather than running under it");
+			Assert.That(value.TextTrimming, Is.EqualTo(TextTrimming.CharacterEllipsis),
+				"the shortened value ends in an ellipsis, so it reads as cut short");
+
+			DialogSnapshot.Capture(window, "LT-22666-02-long-value-keeps-the-arrow");
 		}
 
 		[AvaloniaTest]
