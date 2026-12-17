@@ -930,6 +930,21 @@ namespace XCore
 		}
 
 		/// <summary>
+		/// Shows the context menu <paramref name="menuId"/> at the screen point
+		/// <paramref name="location"/>, raised on a target whose
+		/// <paramref name="targetAuthority"/> answers the menu's items ahead of the mediator.
+		/// </summary>
+		public void ShowContextMenu(string menuId, Point location, ICommandAuthority targetAuthority)
+		{
+			CheckDisposed();
+
+			ChoiceGroup group = GetChoiceGroupForMenu(menuId);
+			group.IsRaisedOnTarget = true;
+			group.TargetAuthority = targetAuthority;
+			((IUIMenuAdapter)m_menuBarAdapter).ShowContextMenu(group, location, null, null);
+		}
+
+		/// <summary>
 		/// Make a menu from multiple menu definitions
 		/// </summary>
 		/// <param name="menuIds"></param>

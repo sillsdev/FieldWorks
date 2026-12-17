@@ -2,6 +2,7 @@
 // This software is licensed under the LGPL, version 2.1 or later
 // (http://www.gnu.org/licenses/lgpl-2.1.html)
 
+using System.Drawing;
 using NUnit.Framework;
 using SIL.FieldWorks.Common.Controls;
 using SIL.LCModel;
@@ -172,6 +173,27 @@ namespace XMLViewsTests
 			bool expected = true;
 
 			IsThisColumnChangeAllowable_Helper(column, currentWidth, requestedWidth, hasCheckMarkColumn, expected);
+		}
+
+		/// <summary>
+		/// Dragging a header changes only where its column is displayed, so a point is matched
+		/// against the columns as displayed.
+		/// </summary>
+		[TestCase(150, ExpectedResult = 0)]
+		[TestCase(220, ExpectedResult = 1)]
+		[TestCase(300, ExpectedResult = 2)]
+		[TestCase(400, ExpectedResult = -1)]
+		public int GetColumnIndexFromMousePosition_AfterAColumnDrag_GivesTheDisplayedPosition(int x)
+		{
+			using (var view = new DhListView(null))
+			{
+				view.Columns.Add("A", 50);
+				view.Columns.Add("B", 100);
+				// Displayed as C, A, B.
+				view.Columns.Add("C", 200).DisplayIndex = 0;
+
+				return (int)ReflectionHelper.GetResult(view, "GetColumnIndexFromMousePosition", new Point(x, 0));
+			}
 		}
 	}
 }

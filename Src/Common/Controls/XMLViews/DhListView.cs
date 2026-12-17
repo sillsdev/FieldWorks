@@ -270,12 +270,14 @@ namespace SIL.FieldWorks.Common.Controls
 			}
 		}
 
+		// The position, in display order, of the column under the point; -1 when there is none.
 		private int GetColumnIndexFromMousePosition(Point pt)
 		{
 			int width = 0;
-			for (int col = 0; col < Columns.Count; ++col)
+			List<ColumnHeader> columns = ColumnsInDisplayOrder;
+			for (int col = 0; col < columns.Count; ++col)
 			{
-				width += Columns[col].Width;
+				width += columns[col].Width;
 				// Review: is there some way we can check for a valid pt.Y value?
 				// It's probably okay as is, since the body of the list view intercepts
 				// mouse clicks before they get here.

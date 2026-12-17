@@ -79,18 +79,6 @@
 	<doDispose>false</doDispose>
   </Property>
   <Property>
-	<name>db$local$SortedFromEnd</name>
-	<value xsi:type="xsd:boolean">false</value>
-	<doPersist>true</doPersist>
-	<doDispose>false</doDispose>
-  </Property>
-  <Property>
-	<name>db$local$SortedByLength</name>
-	<value xsi:type="xsd:boolean">false</value>
-	<doPersist>true</doPersist>
-	<doDispose>false</doDispose>
-  </Property>
-  <Property>
 	<name>db$local$CmPossibilityList.2bdd1159-f9b2-11d3-977b-00c04f186933_sortName</name>
 	<doPersist>true</doPersist>
 	<doDispose>false</doDispose>
