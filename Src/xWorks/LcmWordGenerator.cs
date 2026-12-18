@@ -1184,37 +1184,18 @@ namespace SIL.FieldWorks.XWorks
 			Func<object, List<ConfigurableDictionaryNode>, DictionaryPublicationDecorator, ConfiguredLcmGenerator.GeneratorSettings, IFragment> childContentGenerator)
 		{
 			var groupData = new DocFragment();
-			WP.Paragraph groupPara = null;
 			var config = nodeList.Last();
 			bool eachInAParagraph = config.DictionaryNodeOptions is DictionaryNodeGroupingOptions &&
 								  ((DictionaryNodeGroupingOptions)(config.DictionaryNodeOptions)).DisplayEachInAParagraph;
-			IFragment childContent = null;
-
-			// Display in its own paragraph, so the group style can be applied to all of the runs
-			// contained in it.
-			if (eachInAParagraph)
-			{
-				groupPara = new WP.Paragraph();
-			}
+			// The content of a group displayed in a paragraph is gathered apart, to be
+			// divided into paragraphs below.
+			var childData = eachInAParagraph ? new DocFragment() : groupData;
 
 			// Add the group data.
 			foreach (var child in config.ReferencedOrDirectChildren)
 			{
 				var childNodeList = ConfiguredLcmGenerator.BuildNodeList(nodeList, child);
-				childContent = childContentGenerator(field, childNodeList, publicationDecorator, settings);
-				if (eachInAParagraph)
-				{
-					var elements = ((DocFragment)childContent).DocBody.Elements().ToList();
-					foreach (OpenXmlElement elem in elements)
-					{
-						// Deep clone the run b/c of its tree of properties and to maintain styles.
-						groupPara.AppendChild(groupData.CloneElement(elem));
-					}
-				}
-				else
-				{
-					groupData.Append(childContent);
-				}
+				childData.Append(childContentGenerator(field, childNodeList, publicationDecorator, settings));
 			}
 
 			if (!eachInAParagraph && !groupData.IsNullOrEmpty())
@@ -1234,20 +1215,12 @@ namespace SIL.FieldWorks.XWorks
 				}
 			}
 
-			// Don't add an empty paragraph to the groupData fragment.
-			if (groupPara != null && groupPara.HasChildren)
+			// Display in its own paragraph, so the group style applies to all of its runs.
+			// Content that a paragraph cannot hold follows the paragraph, and runs after
+			// that content go in a continuation paragraph.
+			if (eachInAParagraph)
 			{
-				// Add the group style.
-				if (!string.IsNullOrEmpty(config.Style))
-				{
-					ParagraphElement paraElem = s_styleCollection.AddParagraphStyle(nodeList);
-					string uniqueDisplayName = paraElem.UniqueDisplayName();
-
-					WP.ParagraphProperties paragraphProps =
-						new WP.ParagraphProperties(new ParagraphStyleId() { Val = uniqueDisplayName });
-					groupPara.PrependChild(paragraphProps);
-				}
-				groupData.DocBody.AppendChild(groupPara);
+				SeparateIntoFirstLevelElements(groupData, new WP.Paragraph(), childData, nodeList);
 			}
 
 			return groupData;
