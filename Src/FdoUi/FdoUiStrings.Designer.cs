@@ -951,5 +951,23 @@ namespace SIL.FieldWorks.FdoUi {
                 return ResourceManager.GetString("ksRedoPromote", resourceCulture);
             }
         }
+
+        /// <summary>
+        ///   Looks up a localized string similar to Saving paused until Refresh (F5).
+        /// </summary>
+        internal static string ksSavingPaused {
+            get {
+                return ResourceManager.GetString("ksSavingPaused", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to Your changes conflict with changes that another program has saved....
+        /// </summary>
+        internal static string ksSavingPausedToolTip {
+            get {
+                return ResourceManager.GetString("ksSavingPausedToolTip", resourceCulture);
+            }
+        }
     }
 }

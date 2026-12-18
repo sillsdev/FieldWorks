@@ -86,6 +86,7 @@ namespace SIL.FieldWorks.XWorks
 		protected FwApp m_app; // protected so the test mock can get to it.
 
 		private PopupToolWindow m_popupLexEntryWindow;
+		private FdoUi.SavingPausedStatusPanel m_savingPausedPanel;
 		#endregion
 
 		/// <summary>
@@ -330,6 +331,7 @@ namespace SIL.FieldWorks.XWorks
 
 			m_viewHelper = new ActiveViewHelper(this);
 			LoadUI(configFile);
+			ShowSavingPausedState();
 
 			m_viewHelper.ActiveViewChanged += ActiveViewChanged;
 		}
@@ -368,6 +370,19 @@ namespace SIL.FieldWorks.XWorks
 			m_configFile = null;
 			Init(iconStream, wndCopyFrom, app.Cache);
 			LoadUI(configStream);
+			ShowSavingPausedState();
+		}
+
+		/// <summary>
+		/// Keeps the SavingPaused status bar panel, when the window has one, telling the user
+		/// whether a conflicting save has paused saving (LT-22929).
+		/// </summary>
+		private void ShowSavingPausedState()
+		{
+			var ui = Cache?.ServiceLocator.GetInstance<ILcmUI>() as FdoUi.FwLcmUI;
+			var panel = m_propertyTable.GetValue<StatusBarTextBox>("SavingPaused");
+			if (ui != null && panel != null)
+				m_savingPausedPanel = new FdoUi.SavingPausedStatusPanel(ui, panel);
 		}
 
 		/// -----------------------------------------------------------------------------------
@@ -390,6 +405,7 @@ namespace SIL.FieldWorks.XWorks
 				Subscriber.Unsubscribe(EventConstants.JumpToPopupLexEntry, JumpToPopupLexEntry);
 				Subscriber.Unsubscribe(EventConstants.ConfigureCustomFields, ConfigureCustomFields);
 				Subscriber.Unsubscribe(EventConstants.MasterRefresh, OnMasterRefresh);
+				m_savingPausedPanel?.Dispose();
 
 				if (m_viewHelper != null)
 					m_viewHelper.Dispose();
@@ -407,6 +423,7 @@ namespace SIL.FieldWorks.XWorks
 			base.Dispose(disposing);
 
 			m_viewHelper = null;
+			m_savingPausedPanel = null;
 			m_delegate = null;
 		}
 
@@ -1625,7 +1642,11 @@ namespace SIL.FieldWorks.XWorks
 		/// </summary>
 		public bool RefreshDisplay()
 		{
-			Cache.ServiceLocator.GetInstance<IUndoStackManager>().Refresh();
+			var undoStackManager = Cache.ServiceLocator.GetInstance<IUndoStackManager>();
+			if (Cache.ServiceLocator.GetInstance<ILcmUI>() is FdoUi.FwLcmUI ui)
+				ui.RefreshUndoStacks(undoStackManager);
+			else
+				undoStackManager.Refresh();
 			var cacheCollector = new HashSet<DomainDataByFlidDecoratorBase>();
 			var clerkCollector = new HashSet<RecordClerk>();
 			CollectCachesToRefresh(this, cacheCollector, clerkCollector);

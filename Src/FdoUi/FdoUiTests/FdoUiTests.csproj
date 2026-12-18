@@ -33,6 +33,7 @@
   </ItemGroup>
   <ItemGroup>
     <Reference Include="netstandard" />
+    <Reference Include="System.Windows.Forms" />
   </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="../../Common/FwUtils/FwUtilsTests/FwUtilsTests.csproj" />

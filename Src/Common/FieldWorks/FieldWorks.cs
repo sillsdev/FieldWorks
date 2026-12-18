@@ -1032,6 +1032,8 @@ namespace SIL.FieldWorks
 				// the cache (we'll probably be disposing it later anyways). (FWR-3179)
 				s_cache.Dispose();
 				s_cache = null; // Don't try to use it again
+				// A conflict that paused saving belongs to the closed project.
+				(s_ui as FwLcmUI)?.EndSavingPause();
 			}
 			return null;
 		}
