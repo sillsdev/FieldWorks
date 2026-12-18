@@ -1364,7 +1364,8 @@ namespace SIL.FieldWorks.XWorks
 			}
 
 			// A text row's writing systems: the layout set, restricted by visibleWritingSystems
-			// unless the row's part is under the Show-all reveal, then collapsed to one ws for
+			// unless the row's part is under the Show-all reveal, plus, for a multistring row,
+			// every option whose alternative holds data; then collapsed to one ws for
 			// String/Unicode props.
 			private IReadOnlyList<CoreWritingSystemDefinition> ResolveTextRowWritingSystems(int hvo, int flid,
 				CellarPropertyType type, ViewNode node)
