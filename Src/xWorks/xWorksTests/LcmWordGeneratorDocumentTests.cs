@@ -729,6 +729,160 @@ namespace SIL.FieldWorks.XWorks
 			Assert.That(docx.Count(docx.Styles, properties + "/w:ind/@*"), Is.EqualTo(2));
 		}
 
+		/// <summary>
+		/// The styled paragraphs and the tables of the body, in order: a paragraph as its
+		/// style and the text of its own runs, a table as "table".
+		/// </summary>
+		private static string[] BodyOutline(SavedDocx docx)
+		{
+			return docx.Document.SelectNodes("/w:document/w:body/w:p[w:pPr/w:pStyle] | /w:document/w:body/w:tbl", docx.Ns)
+				.Cast<XmlNode>().Select(block => block.LocalName == "tbl"
+					? "table"
+					: docx.Value(block, "w:pPr/w:pStyle/@w:val") + ": " + string.Concat(docx.Values(block, "w:r/w:t")))
+				.ToArray();
+		}
+
+		/// <summary>
+		/// Saves a dictionary of the one entry, with a group displayed in a paragraph between
+		/// the headword and the senses. The group holds the entry's literal meaning, then the
+		/// given nodes, then its bibliography.
+		/// </summary>
+		private SavedDocx SaveDictionaryWithParagraphGroup(ILexEntry entry, params ConfigurableDictionaryNode[] middleNodes)
+		{
+			EnsureDocumentTestStyles();
+			var wsEn = Cache.WritingSystemFactory.GetWsFromStr("en");
+			entry.LiteralMeaning.set_String(wsEn, TsStringUtils.MakeString("before", wsEn));
+			entry.Bibliography.set_String(wsEn, TsStringUtils.MakeString("after", wsEn));
+			var children = new List<ConfigurableDictionaryNode>
+			{
+				new ConfigurableDictionaryNode
+				{
+					FieldDescription = "LiteralMeaning",
+					DictionaryNodeOptions = ConfiguredXHTMLGeneratorTests.GetWsOptionsForLanguages(new[] { "en" }),
+					Label = "Literal Meaning"
+				}
+			};
+			children.AddRange(middleNodes);
+			children.Add(new ConfigurableDictionaryNode
+			{
+				FieldDescription = "Bibliography",
+				DictionaryNodeOptions = ConfiguredXHTMLGeneratorTests.GetWsOptionsForLanguages(new[] { "en" }),
+				Label = "Bibliography"
+			});
+			var groupNode = new ConfigurableDictionaryNode
+			{
+				FieldDescription = "DocGroup",
+				DictionaryNodeOptions = new DictionaryNodeGroupingOptions { DisplayEachInAParagraph = true },
+				Children = children,
+				StyleType = ConfigurableDictionaryNode.StyleTypes.Paragraph,
+				Style = DocEntryStyleName,
+				Label = "Doc Group"
+			};
+			var configuration = CreateDocumentConfiguration("fr", "en", DocEntryStyleName, DocEntryDisplayName,
+				false, groupNode);
+			return SaveAndReadDocx(new ICmObject[] { entry }, configuration);
+		}
+
+		[Test]
+		public void SavePublishedDocx_GroupInParagraph_HoldsItsInlineContent()
+		{
+			var docx = SaveDictionaryWithParagraphGroup(CreateEntryForDocument("abri", "fr", "shelter", "en"));
+
+			Assert.That(BodyOutline(docx), Is.EqualTo(new[]
+			{
+				"Letter Heading: A a", "Doc Entry: abri ", "[Doc Group]: beforeafter", "Doc Sense: shelter"
+			}));
+		}
+
+		[Test]
+		public void SavePublishedDocx_GroupInParagraphWithParagraphContent_PutsTheParagraphsAfterItsOwn()
+		{
+			var glossNode = new ConfigurableDictionaryNode
+			{
+				FieldDescription = "Gloss",
+				DictionaryNodeOptions = ConfiguredXHTMLGeneratorTests.GetWsOptionsForLanguages(new[] { "en" }),
+				Label = "Group Gloss"
+			};
+			var sensesNode = new ConfigurableDictionaryNode
+			{
+				FieldDescription = "SensesOS",
+				CSSClassNameOverride = "groupsenses",
+				DictionaryNodeOptions = new DictionaryNodeSenseOptions { DisplayEachSenseInAParagraph = true },
+				Children = new List<ConfigurableDictionaryNode> { glossNode },
+				StyleType = ConfigurableDictionaryNode.StyleTypes.Paragraph,
+				Style = DocSubSenseStyleName,
+				Label = "Group Senses"
+			};
+
+			var docx = SaveDictionaryWithParagraphGroup(CreateEntryForDocument("abri", "fr", "shelter", "en"), sensesNode);
+
+			// The group's paragraph ends before the sense paragraph, and the rest of the
+			// group goes on in a paragraph of the continuation style.
+			Assert.That(BodyOutline(docx), Is.EqualTo(new[]
+			{
+				"Letter Heading: A a", "Doc Entry: abri ", "[Doc Group]: before", "Group Senses: shelter",
+				"[Doc Group]-Continue: after", "Doc Sense: shelter"
+			}));
+			Assert.That(docx.Values(docx.Document, "//w:pStyle/@w:val").Distinct(),
+				Is.SubsetOf(docx.Values(docx.Styles, "/w:styles/w:style/@w:styleId")));
+		}
+
+		[Test]
+		public void SavePublishedDocx_GroupInParagraphWithTable_PutsTheTableAfterItsOwnParagraph()
+		{
+			var wsEn = Cache.WritingSystemFactory.GetWsFromStr("en");
+			const string tableFieldName = "Doc Group Table";
+			SavedDocx docx;
+			using (var tableField = new CustomFieldForTest(Cache, tableFieldName,
+				Cache.MetaDataCacheAccessor.GetClassId("LexEntry"), wsEn, CellarPropertyType.String, Guid.Empty))
+			{
+				var abri = CreateEntryForDocument("abri", "fr", "shelter", "en");
+				Cache.MainCacheAccessor.SetString(abri.Hvo, tableField.Flid,
+					TsStringUtils.MakeString(@"\tr \tc1 abri \tc2 abris", wsEn));
+				var tableNode = new ConfigurableDictionaryNode
+				{
+					FieldDescription = tableFieldName,
+					IsCustomField = true,
+					DictionaryNodeOptions = ConfiguredXHTMLGeneratorTests.GetWsOptionsForLanguages(new[] { "en" }),
+					Label = "Table"
+				};
+				docx = SaveDictionaryWithParagraphGroup(abri, tableNode);
+			}
+
+			Assert.That(BodyOutline(docx), Is.EqualTo(new[]
+			{
+				"Letter Heading: A a", "Doc Entry: abri ", "[Doc Group]: before", "table",
+				"[Doc Group]-Continue: after", "Doc Sense: shelter"
+			}));
+		}
+
+		[Test]
+		public void SavePublishedDocx_GroupInParagraphWithPicture_PutsThePictureFrameAfterItsOwnParagraph()
+		{
+			var bois = CreateEntryForDocument("bois", "fr", "wood", "en");
+			bois.SensesOS[0].PicturesOS.Add(ConfiguredXHTMLGeneratorTests.CreatePicture(Cache));
+			var picturesNode = new ConfigurableDictionaryNode
+			{
+				FieldDescription = "PicturesOfSenses",
+				CSSClassNameOverride = "Pictures",
+				DictionaryNodeOptions = new DictionaryNodePictureOptions { MaximumWidth = 1.5f, MaximumHeight = 1.0f },
+				Children = new List<ConfigurableDictionaryNode>
+				{
+					new ConfigurableDictionaryNode { FieldDescription = "PictureFileRA", CSSClassNameOverride = "picture" }
+				},
+				Label = "Pictures"
+			};
+
+			var docx = SaveDictionaryWithParagraphGroup(bois, picturesNode);
+
+			Assert.That(BodyOutline(docx), Is.EqualTo(new[]
+			{
+				"Letter Heading: B b", "Doc Entry: bois ", "[Doc Group]: before", "Pictureframe Textbox: ",
+				"[Doc Group]-Continue: after", "Doc Sense: wood"
+			}));
+			Assert.That(docx.Count(docx.Document, "//w:txbxContent//pic:pic"), Is.EqualTo(1));
+		}
+
 		/// <summary>The styles of the body runs marked right-to-left, in order.</summary>
 		private static string[] RightToLeftRunStyles(SavedDocx docx)
 		{
