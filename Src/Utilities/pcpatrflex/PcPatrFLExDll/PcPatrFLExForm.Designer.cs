@@ -16,6 +16,7 @@ namespace SIL.PcPatrFLEx
 			if (disposing && (components != null))
 			{
 				components.Dispose();
+				PropTable.Dispose();
 			}
 			base.Dispose(disposing);
 		}

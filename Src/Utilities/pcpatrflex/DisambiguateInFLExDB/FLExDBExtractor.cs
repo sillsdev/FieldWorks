@@ -1,13 +1,14 @@
-// Copyright (c) 2018-2023 SIL International
+// Copyright (c) 2018-2026 SIL International
 // This software is licensed under the LGPL, version 2.1 or later
 // (http://www.gnu.org/licenses/lgpl-2.1.html)
 
 using SIL.LCModel;
+using SIL.LCModel.Infrastructure;
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.ServiceModel.Configuration;
 using System.Text;
-using System.Threading.Tasks;
 
 namespace SIL.DisambiguateInFLExDB
 {
@@ -18,26 +19,39 @@ namespace SIL.DisambiguateInFLExDB
 		public ICmPossibilityList CustomSenseList { get; set; }
 
 		FieldDescription CustomField { get; set; }
+		public FieldDescription CustomFieldImplied { get; set; }
 
 		public List<string> BadGlosses { get; set; }
 
 		public string MissingItemMessage { get; set; }
+		public Boolean KeepTrackOfSensesForImplied { get; set; } = false;
+		public readonly HashSet<ILexSense> SensesAlreadyWithImpliedUpdate = new HashSet<ILexSense>();
+		public PcPatrImpliedUpdater Updater { get; set; }
 
 		public FLExDBExtractor(LcmCache cache)
 		{
 			Cache = cache;
 
-			CustomSenseList = FillCustomList(PcPatrConstants.PcPatrFeatureDescriptorList);
+			CustomSenseList = FindCustomList(PcPatrConstants.PcPatrFeatureDescriptorList);
 
 			var customFields = GetListOfCustomFields();
 			CustomField = customFields.Find(
 				fd => fd.Name == PcPatrConstants.PcPatrFeatureDescriptorCustomField
 			);
+			CustomFieldImplied = customFields.Find(
+				fd => fd.Name == PcPatrConstants.PcPatrFeatureDescriptorImpliedCustomField
+			);
 			BadGlosses = new List<string>();
 			MissingItemMessage = "_FOUND!_PLEASE_FIX_THIS_ANALYSIS_IN_Word_Analyses";
+			Updater = new PcPatrImpliedUpdater(cache, this, CustomFieldImplied);
+
 		}
 
-		public ICmPossibilityList FillCustomList(string listName)
+		public void ResetExtractor()
+		{
+			SensesAlreadyWithImpliedUpdate.Clear();
+		}
+		public ICmPossibilityList FindCustomList(string listName)
 		{
 			var possListRepository =
 				Cache.ServiceLocator.GetInstance<ICmPossibilityListRepository>();
@@ -79,37 +93,47 @@ namespace SIL.DisambiguateInFLExDB
 				sb.Append("any");
 			sb.Append("\n\\g ");
 			sb.Append(sense.Gloss.BestAnalysisAlternative.Text);
-			sb.Append("\n\\f");
+			sb.Append("\n\\f ");
 			sb.Append(GetFeatureDescriptorsFromSense(sense, CustomField));
 			sb.Append("\n\n");
 		}
 
 		public string GetFeatureDescriptorsFromSense(ILexSense sense, FieldDescription customField)
 		{
+			if (CustomSenseList == null)
+				return "";
 			var sb = new StringBuilder();
+			SortedSet<string> featureDescriptors = new SortedSet<string>();
+			CollectFeatureDescriptorsFromCustomField(sense, CustomField, featureDescriptors);
+			if (KeepTrackOfSensesForImplied && !SensesAlreadyWithImpliedUpdate.Contains(sense))
+			{
+				NonUndoableUnitOfWorkHelper.DoUsingNewOrCurrentUOW(
+				Cache.ActionHandlerAccessor, () =>
+				{
+					Updater.UpdateSense(sense);
+				});
+				SensesAlreadyWithImpliedUpdate.Add(sense);
+			}
+			CollectFeatureDescriptorsFromCustomField(sense, CustomFieldImplied, featureDescriptors);
+			return string.Join(" ", featureDescriptors.OrderBy(s => s, StringComparer.OrdinalIgnoreCase));
+		}
+
+		private void CollectFeatureDescriptorsFromCustomField(ILexSense sense, FieldDescription customField,
+			SortedSet<string> featureDescriptors)
+		{
 			if (customField != null)
 			{
-				IList<string> fds = new List<string>() { };
 				var size = Cache.MainCacheAccessor.get_VecSize(sense.Hvo, customField.Id);
 				for (int i = 0; i < size; i++)
 				{
 					var hvo = Cache.MainCacheAccessor.get_VecItem(sense.Hvo, customField.Id, i);
-					if (CustomSenseList != null)
-					{
-						var item = CustomSenseList.PossibilitiesOS.Where(ps => ps.Hvo == hvo);
-						var fd = item.ElementAt(0).Name.BestAnalysisAlternative.Text;
-						fds.Add(fd);
-					}
-				}
-				fds = fds.OrderBy(fd => fd).ToList();
-				foreach (string fd in fds)
-				{
-					sb.Append(" " + fd);
+					var item = CustomSenseList.PossibilitiesOS.Where(ps => ps.Hvo == hvo);
+					var fd = item.ElementAt(0).Name.BestAnalysisAlternative.Text;
+					featureDescriptors.Add(fd);
 				}
 			}
-			return sb.ToString();
-		}
 
+		}
 		public List<FieldDescription> GetListOfCustomFields()
 		{
 			return (
@@ -317,11 +341,10 @@ namespace SIL.DisambiguateInFLExDB
 				BadGlosses.Add(gloss);
 			}
 			var fds = GetFeatureDescriptorsFromSense(sense, customField);
-			fds = (fds.Length > 1) ? fds.Substring(1) : fds;
 			sbFD.Append(fds);
 		}
 
-		public bool IsAttachedClitic(Guid mtypeGuid, int bundles)
+		public bool IsAttachedClitic(System.Guid mtypeGuid, int bundles)
 		{
 			if (
 				mtypeGuid == MoMorphTypeTags.kguidMorphEnclitic
@@ -390,6 +413,7 @@ namespace SIL.DisambiguateInFLExDB
 	public static class PcPatrConstants
 	{
 		public const string PcPatrFeatureDescriptorCustomField = "PCPATR";
+		public const string PcPatrFeatureDescriptorImpliedCustomField = "Implied PCPATR";
 		public const string PcPatrFeatureDescriptorList = "PCPATR Feature Descriptors";
 	}
 }

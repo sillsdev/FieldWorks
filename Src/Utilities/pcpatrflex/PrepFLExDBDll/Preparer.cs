@@ -225,20 +225,20 @@ namespace SIL.PrepFLExDB
 		/// <summary>
 		/// Creates a new sense-level custom field for PC-PATR feature descriptors.
 		/// </summary>
-		public void AddPCPATRSenseCustomField()
+		public bool AddPCPATRSenseCustomField(string fieldName)
 		{
 			var customFields = GetListOfCustomFields();
-			if (customFields.Find(fd => fd.Name == PcPatrConstants.PcPatrFeatureDescriptorCustomField) != null)
+			if (customFields.Find(fd => fd.Name == fieldName) != null)
 			{
 				// already done; quit
-				return;
+				return false;
 			}
 			var possListRepository = Cache.ServiceLocator.GetInstance<ICmPossibilityListRepository>();
 			var pcpatrList = possListRepository.AllInstances().FirstOrDefault(list => list.Name.BestAnalysisAlternative.Text == PcPatrConstants.PcPatrFeatureDescriptorList);
 			if (pcpatrList == null)
 			{
 				ShowWarningMessage();
-				return;
+				return false;
 			}
 			NonUndoableUnitOfWorkHelper.Do(Cache.ActionHandlerAccessor, () =>
 			{
@@ -246,8 +246,8 @@ namespace SIL.PrepFLExDB
 				// create new custom field
 				var fd = new FieldDescription(Cache)
 				{
-					Name = PcPatrConstants.PcPatrFeatureDescriptorCustomField,
-					Userlabel = PcPatrConstants.PcPatrFeatureDescriptorCustomField,
+					Name = fieldName,
+					Userlabel = fieldName,
 					HelpString = string.Empty,
 					Class = LexSenseTags.kClassId
 				};
@@ -259,6 +259,7 @@ namespace SIL.PrepFLExDB
 				fd.UpdateCustomField();
 				FieldDescription.ClearDataAbout();
 			});
+			return true;
 		}
 
 		private void ShowWarningMessage()
