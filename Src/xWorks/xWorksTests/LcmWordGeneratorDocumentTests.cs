@@ -18,6 +18,7 @@ using SIL.LCModel;
 using SIL.LCModel.Core.Cellar;
 using SIL.LCModel.Core.KernelInterfaces;
 using SIL.LCModel.Core.Text;
+using SIL.LCModel.DomainImpl;
 using SIL.LCModel.DomainServices;
 using SIL.TestUtilities;
 // ReSharper disable StringLiteralTypo
@@ -51,6 +52,7 @@ namespace SIL.FieldWorks.XWorks
 		private const string LetterHeadingDisplayName = "Letter Heading";
 		private const string RtlVernacularWs = "he";
 		private const string RtlAnalysisWs = "ar";
+		private const string UnlistedWs = "pt";
 
 		/// <summary>The XML parts of a saved .docx file.</summary>
 		private sealed class SavedDocx
@@ -885,8 +887,6 @@ namespace SIL.FieldWorks.XWorks
 			try
 			{
 				hebrew.RightToLeftScript = true;
-				// The export makes styles only for the project's own writing systems.
-				Cache.LangProject.AddToCurrentVernacularWritingSystems(hebrew);
 				var abri = CreateEntryForDocument("abri", "fr", "shelter", "en");
 				abri.Bibliography.set_String(wsHe, MakeStringWithStyledMiddleRun("דוד", " et ", "דניאל", wsHe, wsEn));
 				abri.Bibliography.set_String(wsEn, MakeStringWithStyledMiddleRun("see ", "שלום", " too", wsEn, wsHe));
@@ -971,8 +971,6 @@ namespace SIL.FieldWorks.XWorks
 			try
 			{
 				hebrew.RightToLeftScript = true;
-				// The export makes styles only for the project's own writing systems.
-				Cache.LangProject.AddToCurrentVernacularWritingSystems(hebrew);
 				using (var noteField = new CustomFieldForTest(Cache, noteFieldName,
 					Cache.MetaDataCacheAccessor.GetClassId("LexEntry"), wsHe, CellarPropertyType.String, Guid.Empty))
 				{
@@ -1020,6 +1018,175 @@ namespace SIL.FieldWorks.XWorks
 		{
 			Assert.That(SaveHebrewNoteAndGetRightToLeftTexts(DocEntryStyleName, DocEntryDisplayName, false),
 				Is.EqualTo(new[] { "דוד (2)" }));
+		}
+
+		/// <summary>
+		/// Gets the handle of a writing system that the project has, but in neither of its
+		/// writing system lists. That is how the writing system setup dialog leaves a
+		/// hidden one.
+		/// </summary>
+		private int EnsureUnlistedWritingSystem()
+		{
+			Cache.ServiceLocator.WritingSystemManager.GetOrSet(UnlistedWs, out var unlisted);
+			Assert.That(Cache.ServiceLocator.WritingSystems.AllWritingSystems, Does.Not.Contain(unlisted));
+			return unlisted.Handle;
+		}
+
+		/// <summary>The XPath of the name of the style that a style is based on.</summary>
+		private static string BasedOnOf(string styleId)
+		{
+			return $"/w:styles/w:style[@w:styleId='{styleId}']/w:basedOn/@w:val";
+		}
+
+		/// <summary>
+		/// Asserts that the styles part defines every style that a paragraph, a run or
+		/// another style refers to.
+		/// </summary>
+		private static void AssertEveryReferencedStyleIsDefined(SavedDocx docx)
+		{
+			var definedStyles = docx.Values(docx.Styles, "/w:styles/w:style/@w:styleId");
+			Assert.That(docx.Values(docx.Document, "//w:pStyle/@w:val").Distinct(), Is.SubsetOf(definedStyles));
+			Assert.That(docx.Values(docx.Document, "//w:rStyle/@w:val").Distinct(), Is.SubsetOf(definedStyles));
+			Assert.That(docx.Values(docx.Styles, "/w:styles/w:style/w:basedOn/@w:val").Distinct(),
+				Is.SubsetOf(definedStyles));
+		}
+
+		private static ConfigurableDictionaryNode CreateBibliographyNode(DictionaryNodeOptions wsOptions)
+		{
+			return new ConfigurableDictionaryNode
+			{
+				FieldDescription = "Bibliography",
+				DictionaryNodeOptions = wsOptions,
+				Label = "Bibliography"
+			};
+		}
+
+		[Test]
+		public void SavePublishedDocx_RunInWritingSystemOutsideTheLists_WritesTheRunInItsOwnStyle()
+		{
+			EnsureDocumentTestStyles();
+			var wsEn = Cache.WritingSystemFactory.GetWsFromStr("en");
+			var wsUnlisted = EnsureUnlistedWritingSystem();
+			var abri = CreateEntryForDocument("abri", "fr", "shelter", "en");
+			var bibliography = TsStringUtils.MakeString("see Lisboa too", wsEn).GetBldr();
+			bibliography.SetIntPropValues(4, 10, (int)FwTextPropType.ktptWs, (int)FwTextPropVar.ktpvDefault, wsUnlisted);
+			abri.Bibliography.set_String(wsEn, bibliography.GetString());
+			var configuration = CreateDocumentConfiguration("fr", "en", DocEntryStyleName, DocEntryDisplayName, false,
+				CreateBibliographyNode(ConfiguredXHTMLGeneratorTests.GetWsOptionsForLanguages(new[] { "en" })));
+
+			var docx = SaveAndReadDocx(new ICmObject[] { abri }, configuration);
+
+			Assert.That(docx.Values(docx.Document, RunsWithStylePrefix("Bibliography") + "/w:t"),
+				Is.EqualTo(new[] { "see ", "Lisboa", " too" }));
+			var unlistedStyle = $"Bibliography[lang={UnlistedWs}]";
+			Assert.That(RunTexts(docx, unlistedStyle), Is.EqualTo(new[] { "Lisboa" }));
+			Assert.That(docx.Value(docx.Styles, BasedOnOf(unlistedStyle)), Is.EqualTo($"Normal Font[lang={UnlistedWs}]"));
+			AssertEveryReferencedStyleIsDefined(docx);
+		}
+
+		// Text typed in French into the English field has no run in English, the writing
+		// system that the abbreviation is for.
+		[Test]
+		public void SavePublishedDocx_AbbreviationOfStringWithNoRunInItsWritingSystem_WritesBoth()
+		{
+			EnsureDocumentTestStyles();
+			var wsEn = Cache.WritingSystemFactory.GetWsFromStr("en");
+			var abri = CreateEntryForDocument("abri", "fr", "shelter", "en");
+			var wsFr = Cache.WritingSystemFactory.GetWsFromStr("fr");
+			abri.Bibliography.set_String(wsEn, TsStringUtils.MakeString("voir Dupont", wsFr));
+			var configuration = CreateDocumentConfiguration("fr", "en", DocEntryStyleName, DocEntryDisplayName, false,
+				CreateBibliographyNode(ConfiguredXHTMLGeneratorTests.GetWsOptionsForLanguageswithDisplayWsAbbrev(new[] { "en" })));
+
+			var docx = SaveAndReadDocx(new ICmObject[] { abri }, configuration);
+
+			var english = Cache.ServiceLocator.WritingSystemManager.Get(wsEn);
+			Assert.That(RunTexts(docx, "Writing System Abbreviation[lang=en]"),
+				Is.EqualTo(new[] { english.Abbreviation + " " }));
+			Assert.That(RunTexts(docx, "Bibliography[lang=fr]"), Is.EqualTo(new[] { "voir Dupont" }));
+			AssertEveryReferencedStyleIsDefined(docx);
+		}
+
+		/// <summary>
+		/// Saves one entry with a numbered sense while <paramref name="numberWs"/> is the
+		/// project's writing system for sense numbers.
+		/// </summary>
+		private SavedDocx SaveDictionaryWithSenseNumberIn(string numberWs)
+		{
+			EnsureDocumentTestStyles();
+			var homographConfiguration = Cache.ServiceLocator.GetInstance<HomographConfiguration>();
+			var originalWs = homographConfiguration.WritingSystem;
+			try
+			{
+				homographConfiguration.WritingSystem = numberWs;
+				var abri = CreateEntryForDocument("abri", "fr", "shelter", "en");
+				var configuration = CreateDocumentConfiguration("fr", "en", DocEntryStyleName, DocEntryDisplayName);
+				var senseOptions = (DictionaryNodeSenseOptions)configuration.Parts[0].Children.Last().DictionaryNodeOptions;
+				senseOptions.NumberingStyle = "%d";
+				senseOptions.NumberEvenASingleSense = true;
+				return SaveAndReadDocx(new ICmObject[] { abri }, configuration);
+			}
+			finally
+			{
+				homographConfiguration.WritingSystem = originalWs;
+			}
+		}
+
+		// A hidden writing system stays the project's writing system for sense numbers.
+		[Test]
+		public void SavePublishedDocx_SenseNumberInWritingSystemOutsideTheLists_WritesTheNumber()
+		{
+			EnsureUnlistedWritingSystem();
+
+			var docx = SaveDictionaryWithSenseNumberIn(UnlistedWs);
+
+			var numberStyle = $"Sense Number[lang={UnlistedWs}]";
+			Assert.That(RunTexts(docx, numberStyle), Is.EqualTo(new[] { "1" }));
+			Assert.That(docx.Value(docx.Styles, BasedOnOf(numberStyle)), Is.EqualTo($"Normal Font[lang={UnlistedWs}]"));
+			AssertEveryReferencedStyleIsDefined(docx);
+		}
+
+		// The text that reports a mistake in a table is in the writing system of the FLEx
+		// interface, which need not be in the project's lists.
+		[Test]
+		public void SavePublishedDocx_TableMistakeWithInterfaceWritingSystemOutsideTheLists_WritesTheError()
+		{
+			EnsureDocumentTestStyles();
+			EnsureUnlistedWritingSystem();
+			var wsEn = Cache.WritingSystemFactory.GetWsFromStr("en");
+			var wsManager = Cache.ServiceLocator.WritingSystemManager;
+			var originalUserWs = wsManager.UserWritingSystem;
+			const string tableFieldName = "Doc Table";
+			try
+			{
+				wsManager.UserWritingSystem = wsManager.Get(UnlistedWs);
+				using (var tableField = new CustomFieldForTest(Cache, tableFieldName, LexEntryTags.kClassId,
+					WritingSystemServices.kwsAnal, CellarPropertyType.String, Guid.Empty))
+				{
+					var abri = CreateEntryForDocument("abri", "fr", "shelter", "en");
+					// Text between \tr and the first cell marker is a mistake.
+					Cache.MainCacheAccessor.SetString(abri.Hvo, tableField.Flid,
+						TsStringUtils.MakeString(@"\tr stray \tc1 cell", wsEn));
+					var tableNode = new ConfigurableDictionaryNode
+					{
+						FieldDescription = tableFieldName,
+						IsCustomField = true,
+						Label = "Table"
+					};
+					var configuration = CreateDocumentConfiguration("fr", "en", DocEntryStyleName, DocEntryDisplayName,
+						false, tableNode);
+
+					var docx = SaveAndReadDocx(new ICmObject[] { abri }, configuration);
+
+					var error = docx.Value(docx.Document,
+						$"//w:r[w:rPr/w:rStyle/@w:val='Table[lang={UnlistedWs}]']/w:t");
+					Assert.That(error, Does.Contain("\"stray\""));
+					AssertEveryReferencedStyleIsDefined(docx);
+				}
+			}
+			finally
+			{
+				wsManager.UserWritingSystem = originalUserWs;
+			}
 		}
 
 		[Test]

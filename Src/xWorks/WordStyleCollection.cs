@@ -229,7 +229,12 @@ namespace SIL.FieldWorks.XWorks
 				CharacterElement basedOnElem = null;
 				if (nodePath != WordStylesGenerator.NormalCharNodePath)
 				{
-					TryGetCharacterStyle(WordStylesGenerator.NormalCharNodePath, wsId, out CharacterElement normalElem);
+					if (!TryGetCharacterStyle(WordStylesGenerator.NormalCharNodePath, wsId, out CharacterElement normalElem))
+					{
+						// A writing system outside the project's lists has no Normal style yet.
+						normalElem = GetCharacterElement(AddNormalCharacterStyle(wsId));
+						normalElem.Used = true;
+					}
 					basedOnElem = normalElem.Redirect ?? normalElem;
 					WordStylesGenerator.SetBasedOn(style, basedOnElem.UniqueDisplayName());
 				}
@@ -299,19 +304,25 @@ namespace SIL.FieldWorks.XWorks
 			return AddStyle(styleName, displayName, specialNodePath, parentUniqueDisplayName, wsId);
 		}
 
+		/// <summary>Adds the Normal character style of a writing system.</summary>
+		/// <returns>The uniqueDisplayName of the style.</returns>
+		private string AddNormalCharacterStyle(int wsId)
+		{
+			return AddStyle(WordStylesGenerator.NormalParagraphStyleName, WordStylesGenerator.NormalCharDisplayName,
+				WordStylesGenerator.NormalCharNodePath, null, wsId);
+		}
+
 		internal void AddGlobalCharacterStyles()
 		{
 			var cache = _propertyTable.GetValue<LcmCache>("cache");
 
 			// Add the Normal default character style.
-			AddStyle(WordStylesGenerator.NormalParagraphStyleName, WordStylesGenerator.NormalCharDisplayName,
-				WordStylesGenerator.NormalCharNodePath, null, WordStylesGenerator.DefaultStyle);
+			AddNormalCharacterStyle(WordStylesGenerator.DefaultStyle);
 
 			// Add the Normal writing system styles.
 			foreach (var aws in cache.ServiceLocator.WritingSystems.AllWritingSystems)
 			{
-				AddStyle(WordStylesGenerator.NormalParagraphStyleName, WordStylesGenerator.NormalCharDisplayName,
-					WordStylesGenerator.NormalCharNodePath, null, aws.Handle);
+				AddNormalCharacterStyle(aws.Handle);
 			}
 
 			// Set the redirects for the Normal styles so BasedOn values can initially be set to the correct values
