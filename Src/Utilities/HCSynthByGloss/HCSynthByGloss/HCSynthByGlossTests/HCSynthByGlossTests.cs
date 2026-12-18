@@ -126,6 +126,22 @@ namespace SIL.HCSynthByGlossTests
 			Assert.AreEqual(expectedWordForms, synthesizedWordForms);
 		}
 
+		/// <summary>A template group begins with no template, which the trace names
+		/// "***".</summary>
+		[Test]
+		public void TemplateGroupNamesMissingTemplateWithStars()
+		{
+			var trace = new XElement("WordAnalysisTrace");
+			var table = new CharacterDefinitionTable();
+			table.AddSegment("a");
+			var word = new Word(new Stratum(table), table.Segment("a")) { CurrentTrace = trace };
+
+			new HcXmlTraceManager().BeginUnapplyTemplate(null, word);
+
+			Assert.AreEqual("***",
+				trace.Element("TemplateAnalysisTraceIn").Element("AffixTemplate").Value);
+		}
+
 		/// <summary>The synthesis trace names each environment a root failed, rather than
 		/// running them together (LT-22836).</summary>
 		[Test]

@@ -511,7 +511,9 @@ namespace SIL.FieldWorks.WordWorks.Parser
 			var morpheme = rule as Morpheme;
 			if (morpheme != null)
 				id = (int?) morpheme.Properties[HCParser.MsaID] ?? 0;
-			return new XElement(name, new XAttribute("id", id), rule.Name);
+			// A template group begins with no rule; "***" is the FieldWorks mark for a missing
+			// string.
+			return new XElement(name, new XAttribute("id", id), rule == null ? "***" : rule.Name);
 		}
 
 		private XElement CreateAllomorphElement(Allomorph allomorph)

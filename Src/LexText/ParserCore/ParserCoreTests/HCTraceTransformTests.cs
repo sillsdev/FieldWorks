@@ -90,6 +90,29 @@ namespace SIL.FieldWorks.WordWorks.Parser
 			Assert.That(Text(Transform(CompoundFailure(type))), Does.Contain("Reason: Unknown reason."));
 		}
 
+		/// <summary>Draws a template group that begins with no template, and names a
+		/// failed template from its own end node.</summary>
+		[Test]
+		public void TemplateGroup_DrawsGroupAndNamesFailedTemplate()
+		{
+			var html = Transform(false,
+				new XElement("TemplateAnalysisTraceIn",
+					new XElement("AffixTemplate", new XAttribute("id", 0), "***"),
+					new XElement("Input", "a")),
+				new XElement("MorphologicalRuleAnalysisTrace",
+					new XElement("MorphologicalRule", new XAttribute("type", "affix"), "suffix"),
+					new XElement("Output", "a")),
+				new XElement("TemplateAnalysisTraceOut",
+					new XElement("AffixTemplate", new XAttribute("id", 0), "Verb"),
+					new XElement("Output", "*None*"),
+					new XElement("FailureReason",
+						new XAttribute("type", "nonPartialRuleAfterFinalTemplate"))));
+
+			var text = Text(html);
+			Assert.That(text, Does.Contain("Template = ***"));
+			Assert.That(text, Does.Contain("Template Verb failed."));
+		}
+
 		private static XElement Allomorph()
 		{
 			return new XElement("Allomorph", new XAttribute("id", 42),
@@ -108,8 +131,13 @@ namespace SIL.FieldWorks.WordWorks.Parser
 
 		private string Transform(XElement node, bool rtl = false)
 		{
+			return Transform(rtl, node);
+		}
+
+		private string Transform(bool rtl, params XElement[] nodes)
+		{
 			var doc = new XDocument(new XElement("Wordform", new XAttribute("form", "a"),
-				new XElement("Trace", new XElement("WordAnalysisTrace", node))));
+				new XElement("Trace", new XElement("WordAnalysisTrace", nodes))));
 			var args = new XsltArgumentList();
 			args.AddParam("prmVernacularRTL", "", rtl ? "Y" : "N");
 			using (var writer = new StringWriter())
