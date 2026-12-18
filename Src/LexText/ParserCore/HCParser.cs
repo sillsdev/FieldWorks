@@ -688,6 +688,15 @@ namespace SIL.FieldWorks.WordWorks.Parser
 				m_xmlWriter.WriteEndElement();
 			}
 
+			public void DuplicateBoundaryMarker(IPhBdryMarker bdry)
+			{
+				m_xmlWriter.WriteStartElement("LoadError");
+				m_xmlWriter.WriteAttributeString("type", "duplicate-boundary-marker");
+				m_xmlWriter.WriteElementString("Name", bdry.ShortName);
+				m_xmlWriter.WriteElementString("Hvo", bdry.Hvo.ToString(CultureInfo.InvariantCulture));
+				m_xmlWriter.WriteEndElement();
+			}
+
 			public void InvalidEnvironment(IMoForm form, IPhEnvironment env, string reason, IMoMorphSynAnalysis msa)
 			{
 				m_xmlWriter.WriteStartElement("LoadError");
@@ -740,6 +749,21 @@ namespace SIL.FieldWorks.WordWorks.Parser
 				m_xmlWriter.WriteElementString("Pattern", pattern);
 				m_xmlWriter.WriteElementString("Reason", reason);
 				m_xmlWriter.WriteElementString("Hvo", form.Hvo.ToString(CultureInfo.InvariantCulture));
+				m_xmlWriter.WriteEndElement();
+			}
+
+			public void SkippedItem(ICmObject item, ICmObject skipped, string reason)
+			{
+				m_xmlWriter.WriteStartElement("LoadError");
+				m_xmlWriter.WriteAttributeString("type", "skipped-item");
+				m_xmlWriter.WriteElementString("Name", item.ShortName);
+				m_xmlWriter.WriteElementString("Hvo", item.Hvo.ToString(CultureInfo.InvariantCulture));
+				if (skipped != null)
+				{
+					m_xmlWriter.WriteElementString("SkippedName", skipped.ShortName);
+					m_xmlWriter.WriteElementString("SkippedHvo", skipped.Hvo.ToString(CultureInfo.InvariantCulture));
+				}
+				m_xmlWriter.WriteElementString("Reason", reason);
 				m_xmlWriter.WriteEndElement();
 			}
 		}

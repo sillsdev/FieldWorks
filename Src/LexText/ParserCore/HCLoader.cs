@@ -71,6 +71,12 @@ namespace SIL.FieldWorks.WordWorks.Parser
 		private readonly Dictionary<IPhNaturalClass, NaturalClass> m_naturalClasses;
 		private readonly Dictionary<IPhTerminalUnit, CharacterDefinition> m_charDefs;
 		private readonly Dictionary<string, int> m_CompoundRuleLookup;
+		// the MSAs that lost an allomorph through a warning, and the slots already reported as
+		// skipped
+		private readonly HashSet<IMoMorphSynAnalysis> m_msasWithReportedDrops = new HashSet<IMoMorphSynAnalysis>();
+		private readonly HashSet<IMoInflAffixSlot> m_reportedSkippedSlots = new HashSet<IMoInflAffixSlot>();
+		// when not null, ReportSkippedContext adds its report here instead of logging it
+		private List<Tuple<ICmObject, string>> m_contextReportBuffer;
 
 		private readonly bool m_noDefaultCompounding;
 		private readonly bool m_notOnClitics;
@@ -235,6 +241,11 @@ namespace SIL.FieldWorks.WordWorks.Parser
 					m_stemNames[stemName] = hcStemName;
 					m_language.StemNames.Add(hcStemName);
 				}
+				else
+				{
+					m_logger.SkippedItem(stemName, null, string.Format(
+						"The stem name \"{0}\" was skipped because it has no regions with features.", stemName.ShortName));
+				}
 			}
 
 			m_morphophonemic = new Stratum(m_table) { Name = "Morphology", MorphologicalRuleOrder = MorphologicalRuleOrder.Unordered };
@@ -278,7 +289,8 @@ namespace SIL.FieldWorks.WordWorks.Parser
 					if (form == null)
 						continue;
 
-					if (IsValidLexEntryForm(form))
+					bool isValidLexEntryForm = IsValidLexEntryForm(form);
+					if (isValidLexEntryForm)
 					{
 						if (IsCliticType(form.MorphTypeRA))
 							cliticStemAllos.Add((IMoStemAllomorph)form);
@@ -286,12 +298,21 @@ namespace SIL.FieldWorks.WordWorks.Parser
 							stemAllos.Add((IMoStemAllomorph)form);
 					}
 
-					if (IsValidRuleForm(form))
+					string ruleFormSkipReason;
+					bool isValidRuleForm = IsValidRuleForm(form, out ruleFormSkipReason);
+					if (isValidRuleForm)
 					{
 						if (IsCliticType(form.MorphTypeRA))
 							cliticAffixAllos.Add(form);
 						else
 							affixAllos.Add(form);
+					}
+
+					if (!isValidLexEntryForm && !isValidRuleForm && ruleFormSkipReason != null)
+					{
+						m_logger.SkippedItem(form, null, ruleFormSkipReason);
+						foreach (IMoMorphSynAnalysis formMsa in entry.MorphoSyntaxAnalysesOC)
+							m_msasWithReportedDrops.Add(formMsa);
 					}
 				}
 
@@ -307,9 +328,31 @@ namespace SIL.FieldWorks.WordWorks.Parser
 
 			foreach (IMoInflAffixTemplate template in m_cache.ServiceLocator.GetInstance<IMoInflAffixTemplateRepository>().AllInstances().Where(t => !t.Disabled))
 			{
-				IMoInflAffixSlot[] slots = template.SuffixSlotsRS.Concat(template.PrefixSlotsRS.Reverse()).Where(s => s.Affixes.Any(msa => m_morphemes.ContainsKey(msa))).ToArray();
+				IMoInflAffixSlot[] allSlots = template.SuffixSlotsRS.Concat(template.PrefixSlotsRS.Reverse()).ToArray();
+				IMoInflAffixSlot[] slots = allSlots.Where(s => s.Affixes.Any(msa => m_morphemes.ContainsKey(msa))).ToArray();
+				// A slot whose affixes were all skipped is left out of the template. It is
+				// reported only when a warning already explains why its affixes were skipped,
+				// and once even if several templates share it.
+				IMoInflAffixSlot[] skippedSlots = allSlots.Except(slots)
+					.Where(s => s.Affixes.Any(msa => m_msasWithReportedDrops.Contains(msa))).ToArray();
+				foreach (IMoInflAffixSlot skippedSlot in skippedSlots)
+				{
+					if (!m_reportedSkippedSlots.Add(skippedSlot))
+						continue;
+					m_logger.SkippedItem(skippedSlot, skippedSlot.Affixes.First(msa => m_msasWithReportedDrops.Contains(msa)), string.Format(
+						"The slot \"{0}\" was skipped because all of its affixes were skipped.",
+						skippedSlot.Name.BestAnalysisVernacularAlternative.Text));
+				}
 				if (slots.Length > 0)
+				{
 					m_morphophonemic.AffixTemplates.Add(LoadAffixTemplate(template, slots));
+				}
+				else if (skippedSlots.Length > 0)
+				{
+					m_logger.SkippedItem(template, skippedSlots[0], string.Format(
+						"The affix template \"{0}\" was skipped because all of its slots were skipped.",
+						template.Name.BestAnalysisVernacularAlternative.Text));
+				}
 			}
 
 			foreach (IPhSegmentRule prule in m_cache.LanguageProject.PhonologicalDataOA.PhonRulesOS.Where(r => !r.Disabled).OrderBy(r => r.OrderNumber))
@@ -330,6 +373,11 @@ namespace SIL.FieldWorks.WordWorks.Parser
 								m_morphophonemic.PhonologicalRules.Add(hcRegRule);
 							m_language.PhonologicalRules.Add(hcRegRule);
 						}
+						else
+						{
+							m_logger.SkippedItem(regRule, null, string.Format(
+								"The rewrite rule \"{0}\" was skipped because it has no input and no output.", regRule.ShortName));
+						}
 						break;
 
 					case PhMetathesisRuleTags.kClassId:
@@ -337,6 +385,8 @@ namespace SIL.FieldWorks.WordWorks.Parser
 						if (metaRule.LeftSwitchIndex != -1 && metaRule.RightSwitchIndex != -1)
 						{
 							MetathesisRule hcMetaRule = LoadMetathesisRule(metaRule);
+							if (hcMetaRule == null)
+								continue;
 
 							// Choose which stratum the phonological rules apply on.
 							if (!m_notOnClitics)
@@ -344,6 +394,12 @@ namespace SIL.FieldWorks.WordWorks.Parser
 							else
 								m_morphophonemic.PhonologicalRules.Add(hcMetaRule);
 							m_language.PhonologicalRules.Add(hcMetaRule);
+						}
+						else
+						{
+							m_logger.SkippedItem(metaRule, null, string.Format(
+								"The metathesis rule \"{0}\" was skipped because its left and right switch are not both set.",
+								metaRule.ShortName));
 						}
 						break;
 				}
@@ -548,6 +604,17 @@ namespace SIL.FieldWorks.WordWorks.Parser
 
 		private bool IsValidRuleForm(IMoForm form)
 		{
+			string skipReason;
+			return IsValidRuleForm(form, out skipReason);
+		}
+
+		/// <summary>
+		/// skipReason is set only when the form is rejected because of bad data;
+		/// forms that are not rules by design (abstract, empty, a stem type) leave it null.
+		/// </summary>
+		private bool IsValidRuleForm(IMoForm form, out string skipReason)
+		{
+			skipReason = null;
 			var affixProcess = form as IMoAffixProcess;
 			if (affixProcess != null)
 				return affixProcess.InputOS.Count > 1 || affixProcess.OutputOS.Count > 1;
@@ -569,13 +636,25 @@ namespace SIL.FieldWorks.WordWorks.Parser
 					case MoMorphTypeTags.kMorphSuffix:
 					case MoMorphTypeTags.kMorphSuffixingInterfix:
 						if (formStr.Contains("[") && !formStr.Contains("[...]"))
-							return ((IMoAffixAllomorph)form).PhoneEnvRC.Any(env => IsValidEnvironment(env.StringRepresentation.Text));
+						{
+							if (((IMoAffixAllomorph)form).PhoneEnvRC.Any(env => IsValidEnvironment(env.StringRepresentation.Text)))
+								return true;
+							skipReason = string.Format("The reduplication form \"{0}\" was skipped because it has no valid environment.", formStr);
+							return false;
+						}
 						return true;
 
 					case MoMorphTypeTags.kMorphInfix:
 					case MoMorphTypeTags.kMorphInfixingInterfix:
-						return ((IMoAffixAllomorph)form).PositionRS.Any(env => IsValidEnvironment(env.StringRepresentation.Text));
+						if (((IMoAffixAllomorph)form).PositionRS.Any(env => IsValidEnvironment(env.StringRepresentation.Text)))
+							return true;
+						skipReason = string.Format("The infix \"{0}\" was skipped because it has no valid position.", formStr);
+						return false;
 				}
+			}
+			else
+			{
+				skipReason = string.Format("The form \"{0}\" was skipped because it has no morph type.", formStr);
 			}
 
 			return false;
@@ -772,7 +851,7 @@ namespace SIL.FieldWorks.WordWorks.Parser
 				}
 				catch (InvalidShapeException ise)
 				{
-					m_logger.InvalidShape(ise.String, ise.Position, msa);
+					ReportDroppedAllomorph(msa, () => m_logger.InvalidShape(ise.String, ise.Position, msa));
 				}
 			}
 
@@ -848,7 +927,7 @@ namespace SIL.FieldWorks.WordWorks.Parser
 				}
 				catch (InvalidShapeException ise)
 				{
-					m_logger.InvalidShape(ise.String, ise.Position, msa);
+					ReportDroppedAllomorph(msa, () => m_logger.InvalidShape(ise.String, ise.Position, msa));
 				}
 			}
 
@@ -1121,7 +1200,7 @@ namespace SIL.FieldWorks.WordWorks.Parser
 								}
 								catch (InvalidShapeException ise)
 								{
-									m_logger.InvalidShape(ise.String, ise.Position, msa);
+									ReportDroppedAllomorph(msa, () => m_logger.InvalidShape(ise.String, ise.Position, msa));
 								}
 								if (hcAllo != null)
 									yield return hcAllo;
@@ -1148,11 +1227,11 @@ namespace SIL.FieldWorks.WordWorks.Parser
 							}
 							catch (InvalidShapeException ise)
 							{
-								m_logger.InvalidShape(ise.String, ise.Position, msa);
+								ReportDroppedAllomorph(msa, () => m_logger.InvalidShape(ise.String, ise.Position, msa));
 							}
 							catch (InvalidAffixProcessException iape)
 							{
-								m_logger.InvalidAffixProcess(affixProcess, iape.IsInvalidLhs, msa);
+								ReportDroppedAllomorph(msa, () => m_logger.InvalidAffixProcess(affixProcess, iape.IsInvalidLhs, msa));
 							}
 							if (hcAffixProcessAllo != null)
 								yield return hcAffixProcessAllo;
@@ -1180,11 +1259,11 @@ namespace SIL.FieldWorks.WordWorks.Parser
 								}
 								catch (InvalidShapeException ise)
 								{
-									m_logger.InvalidShape(ise.String, ise.Position, msa);
+									ReportDroppedAllomorph(msa, () => m_logger.InvalidShape(ise.String, ise.Position, msa));
 								}
 								catch (InvalidReduplicationFormException iee)
 								{
-									m_logger.InvalidReduplicationForm(affixAllo, iee.Message, msa);
+									ReportDroppedAllomorph(msa, () => m_logger.InvalidReduplicationForm(affixAllo, iee.Message, msa));
 								}
 								if (hcAffixAllo != null)
 									yield return hcAffixAllo;
@@ -1203,7 +1282,7 @@ namespace SIL.FieldWorks.WordWorks.Parser
 								}
 								catch (InvalidShapeException ise)
 								{
-									m_logger.InvalidShape(ise.String, ise.Position, msa);
+									ReportDroppedAllomorph(msa, () => m_logger.InvalidShape(ise.String, ise.Position, msa));
 								}
 								if (hcStemAllo != null)
 									yield return hcStemAllo;
@@ -2086,7 +2165,7 @@ namespace SIL.FieldWorks.WordWorks.Parser
 				foreach (IPhSimpleContext ctxt in prule.StrucDescOS)
 				{
 					PatternNode<Word, ShapeNode> node;
-					if (LoadPatternNode(ctxt, variables, out node))
+					if (LoadPatternNode(ctxt, variables, out node, prule))
 						lhsPattern.Children.Add(node);
 				}
 				lhsPattern.Freeze();
@@ -2113,7 +2192,7 @@ namespace SIL.FieldWorks.WordWorks.Parser
 					foreach (IPhSimpleContext ctxt in rhs.StrucChangeOS)
 					{
 						PatternNode<Word, ShapeNode> node;
-						if (LoadPatternNode(ctxt, variables, out node))
+						if (LoadPatternNode(ctxt, variables, out node, prule))
 							rhsPattern.Children.Add(node);
 					}
 					rhsPattern.Freeze();
@@ -2126,7 +2205,7 @@ namespace SIL.FieldWorks.WordWorks.Parser
 					if (IsWordInitial(rhs.LeftContextOA.ToEnumerable()))
 						leftPattern.Children.Add(new Constraint<Word, ShapeNode>(HCFeatureSystem.LeftSideAnchor));
 					PatternNode<Word, ShapeNode> leftNode;
-					if (LoadPatternNode(rhs.LeftContextOA, variables, out leftNode))
+					if (LoadPatternNode(rhs.LeftContextOA, variables, out leftNode, prule))
 						leftPattern.Children.Add(leftNode);
 					leftPattern.Freeze();
 					psubrule.LeftEnvironment = leftPattern;
@@ -2136,7 +2215,7 @@ namespace SIL.FieldWorks.WordWorks.Parser
 				{
 					var rightPattern = new Pattern<Word, ShapeNode>();
 					PatternNode<Word, ShapeNode> rightNode;
-					if (LoadPatternNode(rhs.RightContextOA, variables, out rightNode))
+					if (LoadPatternNode(rhs.RightContextOA, variables, out rightNode, prule))
 						rightPattern.Children.Add(rightNode);
 					if (IsWordFinal(rhs.RightContextOA.ToEnumerable()))
 						rightPattern.Children.Add(new Constraint<Word, ShapeNode>(HCFeatureSystem.RightSideAnchor));
@@ -2178,7 +2257,31 @@ namespace SIL.FieldWorks.WordWorks.Parser
 			for (int i = 0; i < prule.StrucDescOS.Count; i++)
 			{
 				PatternNode<Word, ShapeNode> node;
-				if (LoadPatternNode(prule.StrucDescOS[i], out node))
+				bool isSwitch = i == indices[PhMetathesisRuleTags.kidxRightSwitch] || i == indices[PhMetathesisRuleTags.kidxLeftSwitch];
+				// a lost switch drops the whole rule, which is then reported once instead of
+				// the context
+				m_contextReportBuffer = isSwitch ? new List<Tuple<ICmObject, string>>() : null;
+				bool loaded;
+				List<Tuple<ICmObject, string>> bufferedReports;
+				try
+				{
+					loaded = LoadPatternNode(prule.StrucDescOS[i], null, out node, prule);
+				}
+				finally
+				{
+					bufferedReports = m_contextReportBuffer;
+					m_contextReportBuffer = null;
+				}
+				if (!loaded && isSwitch)
+				{
+					// Applying the rule needs both switch groups, so it cannot load without one.
+					Tuple<ICmObject, string> lost = bufferedReports.FirstOrDefault();
+					string because = lost == null ? "one of its switched contexts was skipped" : "it " + lost.Item2;
+					m_logger.SkippedItem(prule, lost == null ? null : lost.Item1, string.Format(
+						"The metathesis rule \"{0}\" was skipped because {1}.", prule.ShortName, because));
+					return null;
+				}
+				if (node != null)
 				{
 					string name = null;
 					if (i == indices[PhMetathesisRuleTags.kidxRightSwitch])
@@ -2213,16 +2316,25 @@ namespace SIL.FieldWorks.WordWorks.Parser
 		private void LoadAllomorphCoOccurrenceRules(IMoAlloAdhocProhib alloAdhocProhib)
 		{
 			List<Allomorph> firstAllos;
-			if (m_allomorphs.TryGetValue(alloAdhocProhib.FirstAllomorphRA, out firstAllos))
+			if (!m_allomorphs.TryGetValue(alloAdhocProhib.FirstAllomorphRA, out firstAllos))
+			{
+				ReportSkippedCoOccurrenceRule(alloAdhocProhib, alloAdhocProhib.FirstAllomorphRA);
+			}
+			else
 			{
 				var allOthers = new List<List<Allomorph>>();
 				foreach (IMoForm form in alloAdhocProhib.RestOfAllosRS)
 				{
 					List<Allomorph> hcAllos;
 					if (m_allomorphs.TryGetValue(form, out hcAllos))
+					{
 						allOthers.Add(hcAllos);
+					}
 					else
+					{
+						ReportSkippedCoOccurrenceRule(alloAdhocProhib, form);
 						return;
+					}
 				}
 
 				MorphCoOccurrenceAdjacency adjacency = GetAdjacency(alloAdhocProhib.Adjacency);
@@ -2236,6 +2348,13 @@ namespace SIL.FieldWorks.WordWorks.Parser
 					}
 				}
 			}
+		}
+
+		private void ReportSkippedCoOccurrenceRule(ICmObject rule, ICmObject skipped)
+		{
+			m_logger.SkippedItem(rule, skipped, string.Format(
+				"The co-occurrence rule \"{0}\" was skipped because it refers to \"{1}\", which was skipped.",
+				rule.ShortName, skipped.ShortName));
 		}
 
 		private IEnumerable<T[]> Permute<T>(List<List<T>> items, int index)
@@ -2263,16 +2382,25 @@ namespace SIL.FieldWorks.WordWorks.Parser
 		private void LoadMorphemeCoOccurrenceRules(IMoMorphAdhocProhib morphAdhocProhib)
 		{
 			List<Morpheme> firstMorphemes;
-			if (m_morphemes.TryGetValue(RepresentativeMSA(morphAdhocProhib.FirstMorphemeRA), out firstMorphemes))
+			if (!m_morphemes.TryGetValue(RepresentativeMSA(morphAdhocProhib.FirstMorphemeRA), out firstMorphemes))
+			{
+				ReportSkippedCoOccurrenceRule(morphAdhocProhib, morphAdhocProhib.FirstMorphemeRA);
+			}
+			else
 			{
 				var allOthers = new List<List<Morpheme>>();
 				foreach (IMoMorphSynAnalysis msa in UniqueMSAs(morphAdhocProhib.RestOfMorphsRS))
 				{
 					List<Morpheme> hcMorphemes;
 					if (m_morphemes.TryGetValue(msa, out hcMorphemes))
+					{
 						allOthers.Add(hcMorphemes);
+					}
 					else
+					{
+						ReportSkippedCoOccurrenceRule(morphAdhocProhib, msa);
 						return;
+					}
 				}
 
 				MorphCoOccurrenceAdjacency adjacency = GetAdjacency(morphAdhocProhib.Adjacency);
@@ -2365,7 +2493,12 @@ namespace SIL.FieldWorks.WordWorks.Parser
 			return LoadPatternNode(ctxt, null, out node);
 		}
 
-		private bool LoadPatternNode(IPhPhonContext ctxt, Dictionary<IPhFeatureConstraint, string> variables, out PatternNode<Word, ShapeNode> node)
+		/// <summary>
+		/// Loads one phonological context. When the context cannot be loaded and owner is
+		/// not null, the loss is reported against owner, the rule the context belongs to.
+		/// Callers that report the failure themselves leave owner null.
+		/// </summary>
+		private bool LoadPatternNode(IPhPhonContext ctxt, Dictionary<IPhFeatureConstraint, string> variables, out PatternNode<Word, ShapeNode> node, ICmObject owner = null)
 		{
 			switch (ctxt.ClassID)
 			{
@@ -2375,7 +2508,7 @@ namespace SIL.FieldWorks.WordWorks.Parser
 					foreach (IPhPhonContext member in seqCtxt.MembersRS)
 					{
 						PatternNode<Word, ShapeNode> n;
-						if (LoadPatternNode(member, variables, out n))
+						if (LoadPatternNode(member, variables, out n, owner))
 							nodes.Add(n);
 					}
 					if (nodes.Count > 0)
@@ -2388,7 +2521,7 @@ namespace SIL.FieldWorks.WordWorks.Parser
 				case PhIterationContextTags.kClassId:
 					var iterCtxt = (IPhIterationContext)ctxt;
 					PatternNode<Word, ShapeNode> childNode;
-					if (LoadPatternNode(iterCtxt.MemberRA, variables, out childNode))
+					if (LoadPatternNode(iterCtxt.MemberRA, variables, out childNode, owner))
 					{
 						node = new Quantifier<Word, ShapeNode>(iterCtxt.Minimum, iterCtxt.Maximum, childNode);
 						return true;
@@ -2398,7 +2531,11 @@ namespace SIL.FieldWorks.WordWorks.Parser
 				case PhSimpleContextBdryTags.kClassId:
 					var bdryCtxt = (IPhSimpleContextBdry)ctxt;
 					IPhBdryMarker bdry = bdryCtxt.FeatureStructureRA;
-					if (bdry != null && bdry.Guid != LangProjectTags.kguidPhRuleWordBdry)
+					if (bdry == null)
+					{
+						ReportSkippedContext(owner, null, "has no boundary marker");
+					}
+					else if (bdry.Guid != LangProjectTags.kguidPhRuleWordBdry)
 					{
 						CharacterDefinition cd;
 						if (m_charDefs.TryGetValue(bdry, out cd))
@@ -2406,13 +2543,18 @@ namespace SIL.FieldWorks.WordWorks.Parser
 							node = new Constraint<Word, ShapeNode>(cd.FeatureStruct) { Tag = cd };
 							return true;
 						}
+						ReportSkippedContext(owner, bdry, string.Format("refers to the boundary marker \"{0}\"", bdry.ShortName));
 					}
 					break;
 
 				case PhSimpleContextSegTags.kClassId:
 					var segCtxt = (IPhSimpleContextSeg)ctxt;
 					IPhPhoneme phoneme = segCtxt.FeatureStructureRA;
-					if (phoneme != null)
+					if (phoneme == null)
+					{
+						ReportSkippedContext(owner, null, "has no phoneme");
+					}
+					else
 					{
 						CharacterDefinition cd;
 						if (m_charDefs.TryGetValue(phoneme, out cd))
@@ -2420,6 +2562,7 @@ namespace SIL.FieldWorks.WordWorks.Parser
 							node = new Constraint<Word, ShapeNode>(cd.FeatureStruct) { Tag = cd };
 							return true;
 						}
+						ReportSkippedContext(owner, phoneme, string.Format("refers to the phoneme \"{0}\"", phoneme.ShortName));
 					}
 					break;
 
@@ -2431,11 +2574,36 @@ namespace SIL.FieldWorks.WordWorks.Parser
 						node = new Constraint<Word, ShapeNode>(hcCtxt.FeatureStruct) { Tag = hcCtxt };
 						return true;
 					}
+					if (ncCtxt.FeatureStructureRA == null)
+						ReportSkippedContext(owner, null, "has no natural class");
+					else
+						ReportSkippedContext(owner, ncCtxt.FeatureStructureRA, string.Format("refers to the natural class \"{0}\"", ncCtxt.FeatureStructureRA.ShortName));
 					break;
 			}
 
 			node = null;
 			return false;
+		}
+
+		private void ReportDroppedAllomorph(IMoMorphSynAnalysis msa, Action report)
+		{
+			m_msasWithReportedDrops.Add(msa);
+			report();
+		}
+
+		private void ReportSkippedContext(ICmObject owner, ICmObject skipped, string refersTo)
+		{
+			if (owner == null)
+				return;
+			if (m_contextReportBuffer != null)
+			{
+				m_contextReportBuffer.Add(Tuple.Create(skipped, refersTo));
+				return;
+			}
+			string format = skipped == null
+				? "A context of the rule \"{0}\" was skipped because it {1}."
+				: "A context of the rule \"{0}\" was skipped because it {1}, which was skipped.";
+			m_logger.SkippedItem(owner, skipped, string.Format(format, owner.ShortName, refersTo));
 		}
 
 		private IEnumerable<PatternNode<Word, ShapeNode>> LoadPatternNodes(string patternStr)
@@ -2541,7 +2709,7 @@ namespace SIL.FieldWorks.WordWorks.Parser
 			var bdryCtxt = ctxt as IPhSimpleContextBdry;
 			if (bdryCtxt != null)
 			{
-				if (bdryCtxt.FeatureStructureRA.Guid == LangProjectTags.kguidPhRuleWordBdry)
+				if (bdryCtxt.FeatureStructureRA != null && bdryCtxt.FeatureStructureRA.Guid == LangProjectTags.kguidPhRuleWordBdry)
 					return true;
 			}
 			return false;
@@ -2716,9 +2884,42 @@ namespace SIL.FieldWorks.WordWorks.Parser
 			hcFeatSys.Freeze();
 		}
 
+		private void LoadBoundaryMarker(IPhBdryMarker bdry, out CharacterDefinition cd)
+		{
+			cd = null;
+			string[] reps = bdry.CodesOS
+				.Where(c => !string.IsNullOrEmpty(RemoveDottedCircles(c.Representation.BestVernacularAlternative.Text)))
+				.Select(c => RemoveDottedCircles(c.Representation.BestVernacularAlternative.Text)).ToArray();
+			if (reps.Length == 0)
+			{
+				m_logger.SkippedItem(bdry, null, string.Format(
+					"The boundary marker \"{0}\" was skipped because it does not contain any graphemes.", bdry.ShortName));
+				return;
+			}
+			if (reps.Any(r => m_table.Contains(r)))
+			{
+				// another phoneme or boundary marker has defined the same representation; skip it
+				// and leave it out of m_charDefs so each reference fails like an unknown boundary
+				m_logger.DuplicateBoundaryMarker(bdry);
+				return;
+			}
+			cd = m_table.AddBoundary(reps);
+			m_charDefs[bdry] = cd;
+		}
+
 		private void LoadCharacterDefinitionTable(IPhPhonemeSet phonemeSet)
 		{
 			m_table = new CharacterDefinitionTable { Name = phonemeSet.Name.BestAnalysisAlternative.Text };
+			// the system definitions go into the table before the phonemes and custom markers so
+			// that a phoneme or marker with the same representation is the one that is skipped
+			m_null = m_table.AddBoundary(new[] { "^0", "*0", "&0", "∅" });
+
+			IPhBdryMarker morphBdry = phonemeSet.BoundaryMarkersOC.FirstOrDefault(b => b.Guid == LangProjectTags.kguidPhRuleMorphBdry);
+			if (morphBdry != null)
+				LoadBoundaryMarker(morphBdry, out _);
+			if (!m_table.Contains("."))
+				m_table.AddBoundary(".");
+
 			foreach (IPhPhoneme phoneme in phonemeSet.PhonemesOC)
 			{
 				FeatureStruct fs = null;
@@ -2745,21 +2946,12 @@ namespace SIL.FieldWorks.WordWorks.Parser
 				}
 			}
 
-			foreach (IPhBdryMarker bdry in phonemeSet.BoundaryMarkersOC.Where(bdry => bdry.Guid != LangProjectTags.kguidPhRuleWordBdry))
-			{
-				string[] reps = bdry.CodesOS
-					.Where(c => !string.IsNullOrEmpty(RemoveDottedCircles(c.Representation.BestVernacularAlternative.Text)))
-					.Select(c => RemoveDottedCircles(c.Representation.BestVernacularAlternative.Text)).ToArray();
-				if (reps.Length > 0)
-				{
-					CharacterDefinition cd = m_table.AddBoundary(reps);
-					m_charDefs[bdry] = cd;
-				}
-			}
+			foreach (IPhBdryMarker bdry in phonemeSet.BoundaryMarkersOC.Where(bdry => bdry.Guid != LangProjectTags.kguidPhRuleWordBdry && bdry.Guid != LangProjectTags.kguidPhRuleMorphBdry))
+				LoadBoundaryMarker(bdry, out _);
 
-			m_null = m_table.AddBoundary(new[] { "^0", "*0", "&0", "∅" });
-			m_table.AddBoundary(".");
-			m_morphBdry = m_table["+"];
+			// the rules insert a literal "+" for every morpheme boundary they create
+			if (!m_table.TryGetValue("+", out m_morphBdry))
+				m_morphBdry = m_table.AddBoundary("+");
 
 			if (m_acceptUnspecifiedGraphemes)
 			{
@@ -2860,6 +3052,9 @@ namespace SIL.FieldWorks.WordWorks.Parser
 					else
 					{
 						m_naturalClasses[naturalClass] = null;
+						m_logger.SkippedItem(naturalClass, phoneme, string.Format(
+							"The natural class \"{0}\" was skipped because it contains the phoneme \"{1}\", which was skipped.",
+							naturalClass.ShortName, phoneme.ShortName));
 						return false;
 					}
 				}
