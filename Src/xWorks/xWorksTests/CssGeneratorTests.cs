@@ -74,7 +74,6 @@ namespace SIL.FieldWorks.XWorks
 		[OneTimeTearDown]
 		public override void FixtureTeardown()
 		{
-			ConfiguredLcmGenerator.Init();
 			m_application.Dispose();
 			m_window.PropTable.Dispose();
 			FwRegistrySettings.Release();
@@ -84,7 +83,6 @@ namespace SIL.FieldWorks.XWorks
 		[SetUp]
 		public void Setup()
 		{
-			ConfiguredLcmGenerator.Init();
 			if (!m_styleSheet.Styles.Contains("FooStyle"))
 			{
 				GenerateStyle("FooStyle");
@@ -1100,10 +1098,10 @@ namespace SIL.FieldWorks.XWorks
 		[Test]
 		public void GenerateCssForConfiguration_ConfigWithCharStyleWorks()
 		{
-			ConfiguredLcmGenerator.AssemblyFile = "xWorksTests";
 			GenerateStyle("Dictionary-Headword");
 			var headwordNode = new ConfigurableDictionaryNode
 			{
+				TypeResolver = TestModelTypes.Resolve,
 				FieldDescription = "SIL.FieldWorks.XWorks.TestRootClass",
 				Label = "Headword",
 				DictionaryNodeOptions = ConfiguredXHTMLGeneratorTests.GetWsOptionsForLanguages(new[] { "fr" }),
@@ -1121,7 +1119,6 @@ namespace SIL.FieldWorks.XWorks
 		[Test]
 		public void GenerateCssForConfiguration_CharStyleWsOverrideWorks()
 		{
-			ConfiguredLcmGenerator.AssemblyFile = "xWorksTests";
 			var style = GenerateStyle("WsStyleTest");
 			var fontInfo = new FontInfo();
 			fontInfo.m_italic.ExplicitValue = false; //override the italic value to false
@@ -1129,6 +1126,7 @@ namespace SIL.FieldWorks.XWorks
 			style.SetWsStyle(fontInfo, Cache.DefaultVernWs);
 			var headwordNode = new ConfigurableDictionaryNode
 			{
+				TypeResolver = TestModelTypes.Resolve,
 				FieldDescription = "SIL.FieldWorks.XWorks.TestRootClass",
 				Label = "Headword",
 				DictionaryNodeOptions = ConfiguredXHTMLGeneratorTests.GetWsOptionsForLanguages(new[] { "fr" }),
@@ -1149,10 +1147,10 @@ namespace SIL.FieldWorks.XWorks
 		[Test]
 		public void GenerateCssForConfiguration_ConfigWithParaStyleWorks()
 		{
-			ConfiguredLcmGenerator.AssemblyFile = "xWorksTests";
 			GenerateParagraphStyle("Dictionary-Paragraph-Border");
 			var minorEntryNode = new ConfigurableDictionaryNode
 			{
+				TypeResolver = TestModelTypes.Resolve,
 				FieldDescription = "SIL.FieldWorks.XWorks.TestRootClass",
 				CSSClassNameOverride = "minor",
 				Label = "Minor Entry",
@@ -1256,10 +1254,10 @@ namespace SIL.FieldWorks.XWorks
 		[Test]
 		public void GenerateCssForStyleName_DefaultVernMagicConfigResultsInRealLanguageCss()
 		{
-			ConfiguredLcmGenerator.AssemblyFile = "xWorksTests";
 			GenerateParagraphStyle("VernacularStyle");
 			var testNode = new ConfigurableDictionaryNode
 			{
+				TypeResolver = TestModelTypes.Resolve,
 				FieldDescription = "SIL.FieldWorks.XWorks.TestRootClass",
 				CSSClassNameOverride = "vernholder",
 				Label = "Vern Holder",
@@ -1280,10 +1278,10 @@ namespace SIL.FieldWorks.XWorks
 		[Test]
 		public void GenerateCssForStyleName_DefaultAnalysisMagicConfigResultsInRealLanguageCss()
 		{
-			ConfiguredLcmGenerator.AssemblyFile = "xWorksTests";
 			GenerateParagraphStyle("AnalysisStyle");
 			var testNode = new ConfigurableDictionaryNode
 			{
+				TypeResolver = TestModelTypes.Resolve,
 				FieldDescription = "SIL.FieldWorks.XWorks.TestRootClass",
 				CSSClassNameOverride = "analyholder",
 				Label = "Analy Holder",
@@ -1431,13 +1429,13 @@ namespace SIL.FieldWorks.XWorks
 		[Test]
 		public void GenerateCssForConfiguration_CharStyleSubscriptWorks()
 		{
-			ConfiguredLcmGenerator.AssemblyFile = "xWorksTests";
 			var style = GenerateStyle("subscript");
 			var fontInfo = new FontInfo();
 			fontInfo.m_superSub.ExplicitValue = FwSuperscriptVal.kssvSub;
 			style.SetWsStyle(fontInfo, Cache.DefaultVernWs);
 			var headwordNode = new ConfigurableDictionaryNode
 			{
+				TypeResolver = TestModelTypes.Resolve,
 				FieldDescription = "SIL.FieldWorks.XWorks.TestRootClass",
 				Label = "Headword",
 				DictionaryNodeOptions = ConfiguredXHTMLGeneratorTests.GetWsOptionsForLanguages(new[] { "fr" }),
@@ -1457,13 +1455,13 @@ namespace SIL.FieldWorks.XWorks
 		[Test]
 		public void GenerateCssForConfiguration_CharStyleSuperscriptWorks()
 		{
-			ConfiguredLcmGenerator.AssemblyFile = "xWorksTests";
 			var style = GenerateStyle("superscript");
 			var fontInfo = new FontInfo();
 			fontInfo.m_superSub.ExplicitValue = FwSuperscriptVal.kssvSuper;
 			style.SetWsStyle(fontInfo, Cache.DefaultVernWs);
 			var headwordNode = new ConfigurableDictionaryNode
 			{
+				TypeResolver = TestModelTypes.Resolve,
 				FieldDescription = "SIL.FieldWorks.XWorks.TestRootClass",
 				Label = "Headword",
 				DictionaryNodeOptions = ConfiguredXHTMLGeneratorTests.GetWsOptionsForLanguages(new[] { "fr" }),
@@ -1483,7 +1481,6 @@ namespace SIL.FieldWorks.XWorks
 		[Test]
 		public void GenerateCssForConfiguration_CharStyleBasicUnderlineWorks()
 		{
-			ConfiguredLcmGenerator.AssemblyFile = "xWorksTests";
 			var style = GenerateStyle("underline");
 			var fontInfo = new FontInfo();
 			fontInfo.m_underline.ExplicitValue = FwUnderlineType.kuntSingle;
@@ -1491,6 +1488,7 @@ namespace SIL.FieldWorks.XWorks
 			style.SetWsStyle(fontInfo, Cache.DefaultVernWs);
 			var headwordNode = new ConfigurableDictionaryNode
 			{
+				TypeResolver = TestModelTypes.Resolve,
 				FieldDescription = "SIL.FieldWorks.XWorks.TestRootClass",
 				Label = "Headword",
 				DictionaryNodeOptions = ConfiguredXHTMLGeneratorTests.GetWsOptionsForLanguages(new[] { "fr" }),
@@ -1509,7 +1507,6 @@ namespace SIL.FieldWorks.XWorks
 		[Test]
 		public void GenerateCssForConfiguration_CharStyleDoubleUnderlineWorks()
 		{
-			ConfiguredLcmGenerator.AssemblyFile = "xWorksTests";
 			var style = GenerateStyle("doubleline");
 			var fontInfo = new FontInfo();
 			fontInfo.m_underline.ExplicitValue = FwUnderlineType.kuntDouble;
@@ -1517,6 +1514,7 @@ namespace SIL.FieldWorks.XWorks
 			style.SetWsStyle(fontInfo, Cache.DefaultVernWs);
 			var headwordNode = new ConfigurableDictionaryNode
 			{
+				TypeResolver = TestModelTypes.Resolve,
 				FieldDescription = "SIL.FieldWorks.XWorks.TestRootClass",
 				Label = "Headword",
 				DictionaryNodeOptions = ConfiguredXHTMLGeneratorTests.GetWsOptionsForLanguages(new[] { "fr" }),
@@ -1535,7 +1533,6 @@ namespace SIL.FieldWorks.XWorks
 		[Test]
 		public void GenerateCssForConfiguration_CharStyleDashedUnderlineWorks()
 		{
-			ConfiguredLcmGenerator.AssemblyFile = "xWorksTests";
 			var style = GenerateStyle("dashed");
 			var fontInfo = new FontInfo();
 			fontInfo.m_underline.ExplicitValue = FwUnderlineType.kuntDashed;
@@ -1543,6 +1540,7 @@ namespace SIL.FieldWorks.XWorks
 			style.SetWsStyle(fontInfo, Cache.DefaultVernWs);
 			var headwordNode = new ConfigurableDictionaryNode
 			{
+				TypeResolver = TestModelTypes.Resolve,
 				FieldDescription = "SIL.FieldWorks.XWorks.TestRootClass",
 				Label = "Headword",
 				DictionaryNodeOptions = ConfiguredXHTMLGeneratorTests.GetWsOptionsForLanguages(new[] { "fr" }),
@@ -1561,7 +1559,6 @@ namespace SIL.FieldWorks.XWorks
 		[Test]
 		public void GenerateCssForConfiguration_CharStyleStrikethroughWorks()
 		{
-			ConfiguredLcmGenerator.AssemblyFile = "xWorksTests";
 			var style = GenerateStyle("strike");
 			var fontInfo = new FontInfo();
 			fontInfo.m_underline.ExplicitValue = FwUnderlineType.kuntStrikethrough;
@@ -1569,6 +1566,7 @@ namespace SIL.FieldWorks.XWorks
 			style.SetWsStyle(fontInfo, Cache.DefaultVernWs);
 			var headwordNode = new ConfigurableDictionaryNode
 			{
+				TypeResolver = TestModelTypes.Resolve,
 				FieldDescription = "SIL.FieldWorks.XWorks.TestRootClass",
 				Label = "Headword",
 				DictionaryNodeOptions = ConfiguredXHTMLGeneratorTests.GetWsOptionsForLanguages(new[] { "fr" }),
@@ -1587,7 +1585,6 @@ namespace SIL.FieldWorks.XWorks
 		[Test]
 		public void GenerateCssForConfiguration_CharStyleDottedUnderlineWorks()
 		{
-			ConfiguredLcmGenerator.AssemblyFile = "xWorksTests";
 			var style = GenerateStyle("dotted");
 			var fontInfo = new FontInfo();
 			fontInfo.m_underline.ExplicitValue = FwUnderlineType.kuntDotted;
@@ -1595,6 +1592,7 @@ namespace SIL.FieldWorks.XWorks
 			style.SetWsStyle(fontInfo, Cache.DefaultVernWs);
 			var headwordNode = new ConfigurableDictionaryNode
 			{
+				TypeResolver = TestModelTypes.Resolve,
 				FieldDescription = "SIL.FieldWorks.XWorks.TestRootClass",
 				Label = "Headword",
 				DictionaryNodeOptions = ConfiguredXHTMLGeneratorTests.GetWsOptionsForLanguages(new[] { "fr" }),
@@ -1613,13 +1611,13 @@ namespace SIL.FieldWorks.XWorks
 		[Test]
 		public void GenerateCssForConfiguration_CharStyleDisableSuperWorks()
 		{
-			ConfiguredLcmGenerator.AssemblyFile = "xWorksTests";
 			var style = GenerateStyle("notsosuper");
 			var fontInfo = new FontInfo();
 			fontInfo.m_superSub.ExplicitValue = FwSuperscriptVal.kssvOff;
 			style.SetWsStyle(fontInfo, Cache.DefaultVernWs);
 			var headwordNode = new ConfigurableDictionaryNode
 			{
+				TypeResolver = TestModelTypes.Resolve,
 				FieldDescription = "SIL.FieldWorks.XWorks.TestRootClass",
 				Label = "Headword",
 				DictionaryNodeOptions = ConfiguredXHTMLGeneratorTests.GetWsOptionsForLanguages(new[] { "fr" }),
@@ -2345,12 +2343,12 @@ namespace SIL.FieldWorks.XWorks
 		[Test]
 		public void GenerateCssForConfiguration_CharStyleFontFeaturesWorks()
 		{
-			ConfiguredLcmGenerator.AssemblyFile = "xWorksTests";
 			var style = GenerateStyle("underline");
 			var fontInfo = new FontInfo { m_features = { ExplicitValue = "smcp=1,ss11=2" } };
 			style.SetWsStyle(fontInfo, Cache.DefaultVernWs);
 			var headwordNode = new ConfigurableDictionaryNode
 			{
+				TypeResolver = TestModelTypes.Resolve,
 				FieldDescription = "SIL.FieldWorks.XWorks.TestRootClass",
 				Label = "Headword",
 				DictionaryNodeOptions = ConfiguredXHTMLGeneratorTests.GetWsOptionsForLanguages(new[] { "fr" }),
@@ -2369,12 +2367,12 @@ namespace SIL.FieldWorks.XWorks
 		[Test]
 		public void GenerateCssForConfiguration_InvalidCharStyleFontFeaturesAreIgnored()
 		{
-			ConfiguredLcmGenerator.AssemblyFile = "xWorksTests";
 			var style = GenerateStyle("underline");
 			var fontInfo = new FontInfo { m_features = { ExplicitValue = "smcps=1,Eng=2" } };
 			style.SetWsStyle(fontInfo, Cache.DefaultVernWs);
 			var headwordNode = new ConfigurableDictionaryNode
 			{
+				TypeResolver = TestModelTypes.Resolve,
 				FieldDescription = "SIL.FieldWorks.XWorks.TestRootClass",
 				Label = "Headword",
 				DictionaryNodeOptions = ConfiguredXHTMLGeneratorTests.GetWsOptionsForLanguages(new[] { "fr" }),
@@ -2392,12 +2390,12 @@ namespace SIL.FieldWorks.XWorks
 		[Test]
 		public void GenerateCssForConfiguration_CustomPrintableAsciiFontFeatures_AreEscapedForCss()
 		{
-			ConfiguredLcmGenerator.AssemblyFile = "xWorksTests";
 			var style = GenerateStyle("underline");
 			var fontInfo = new FontInfo { m_features = { ExplicitValue = "!abc=2,a\"b\\=1" } };
 			style.SetWsStyle(fontInfo, Cache.DefaultVernWs);
 			var headwordNode = new ConfigurableDictionaryNode
 			{
+				TypeResolver = TestModelTypes.Resolve,
 				FieldDescription = "SIL.FieldWorks.XWorks.TestRootClass",
 				Label = "Headword",
 				DictionaryNodeOptions = ConfiguredXHTMLGeneratorTests.GetWsOptionsForLanguages(new[] { "fr" }),
@@ -2417,7 +2415,6 @@ namespace SIL.FieldWorks.XWorks
 		[Test]
 		public void GenerateCssForConfiguration_DefaultFontFeaturesFromPersistedStyleRules_ReachPreviewCss()
 		{
-			ConfiguredLcmGenerator.AssemblyFile = "xWorksTests";
 			const string styleName = "DefaultFontFeaturesStyle";
 			var persistedStyle = CreateStyleInfoFromPersistedRules(styleName, StyleType.kstCharacter, "smcp=1");
 			SafelyAddStyleToSheetAndTable(styleName, persistedStyle);
@@ -2425,6 +2422,7 @@ namespace SIL.FieldWorks.XWorks
 			{
 				var headwordNode = new ConfigurableDictionaryNode
 				{
+					TypeResolver = TestModelTypes.Resolve,
 					FieldDescription = "SIL.FieldWorks.XWorks.TestRootClass",
 					Label = "Headword",
 					DictionaryNodeOptions = ConfiguredXHTMLGeneratorTests.GetWsOptionsForLanguages(new[] { "fr" }),
@@ -2836,7 +2834,6 @@ namespace SIL.FieldWorks.XWorks
 			var align = (AlignmentType)Enum.Parse(typeof(AlignmentType), alignString);
 			TestStyle style = GenerateStyle("Normal");
 			style.SetExplicitParaIntProp((int)FwTextPropType.ktptLeadingIndent, 0, LeadingIndent);
-			ConfiguredLcmGenerator.AssemblyFile = "xWorksTests";
 			var pictureFileNode = new ConfigurableDictionaryNode { FieldDescription = "PictureFileRA" };
 			var senseNumberNode = new ConfigurableDictionaryNode { FieldDescription = "SenseNumberTSS"};
 			var captionNode = new ConfigurableDictionaryNode { FieldDescription = "Caption", Style = "Normal" };
@@ -2853,6 +2850,7 @@ namespace SIL.FieldWorks.XWorks
 			};
 			var rootNode = new ConfigurableDictionaryNode
 			{
+				TypeResolver = TestModelTypes.Resolve,
 				FieldDescription = "SIL.FieldWorks.XWorks.TestPictureClass",
 				CSSClassNameOverride = "entry",
 				Children = new List<ConfigurableDictionaryNode> { sensesNode, memberNode }
@@ -2882,7 +2880,6 @@ namespace SIL.FieldWorks.XWorks
 		{
 			TestStyle style = GenerateStyle("Normal");
 			style.SetExplicitParaIntProp((int)FwTextPropType.ktptLeadingIndent, 0, LeadingIndent);
-			ConfiguredLcmGenerator.AssemblyFile = "xWorksTests";
 			var pictureFileNode = new ConfigurableDictionaryNode { FieldDescription = "PictureFileRA" };
 			var senseNumberNode = new ConfigurableDictionaryNode
 			{
@@ -2912,6 +2909,7 @@ namespace SIL.FieldWorks.XWorks
 			};
 			var rootNode = new ConfigurableDictionaryNode
 			{
+				TypeResolver = TestModelTypes.Resolve,
 				FieldDescription = "SIL.FieldWorks.XWorks.TestPictureClass",
 				CSSClassNameOverride = "entry",
 				Children = new List<ConfigurableDictionaryNode> { sensesNode, memberNode }
@@ -2954,7 +2952,6 @@ namespace SIL.FieldWorks.XWorks
 		{
 			TestStyle style = GenerateStyle("Normal");
 			style.SetExplicitParaIntProp((int)FwTextPropType.ktptLeadingIndent, 0, LeadingIndent);
-			ConfiguredLcmGenerator.AssemblyFile = "xWorksTests";
 
 			var memberNode = new ConfigurableDictionaryNode
 			{
@@ -2971,6 +2968,7 @@ namespace SIL.FieldWorks.XWorks
 			};
 			var rootNode = new ConfigurableDictionaryNode
 			{
+				TypeResolver = TestModelTypes.Resolve,
 				FieldDescription = "SIL.FieldWorks.XWorks.TestPictureClass",
 				CSSClassNameOverride = "entry",
 				Children = new List<ConfigurableDictionaryNode> { sensesNode, memberNode }
@@ -3020,7 +3018,6 @@ namespace SIL.FieldWorks.XWorks
 		{
 			TestStyle style = GenerateStyle("Normal");
 			style.SetExplicitParaIntProp((int)FwTextPropType.ktptLeadingIndent, 0, LeadingIndent);
-			ConfiguredLcmGenerator.AssemblyFile = "xWorksTests";
 
 			var captionNode = new ConfigurableDictionaryNode { FieldDescription = "Caption", Style = "Normal" };
 			var headwordNode = new ConfigurableDictionaryNode {
@@ -3045,6 +3042,7 @@ namespace SIL.FieldWorks.XWorks
 				};
 			var rootNode = new ConfigurableDictionaryNode
 				{
+					TypeResolver = TestModelTypes.Resolve,
 					FieldDescription = "SIL.FieldWorks.XWorks.TestPictureClass",
 					CSSClassNameOverride = "entry",
 					Children = new List<ConfigurableDictionaryNode> { memberNode }
@@ -3314,7 +3312,6 @@ namespace SIL.FieldWorks.XWorks
 		/// </summary>
 		private string GenerateCssForHeadwordStyledWithDefaultFont(CoreWritingSystemDefinition ws, string styleFeatures)
 		{
-			ConfiguredLcmGenerator.AssemblyFile = "xWorksTests";
 			var style = GenerateEmptyStyle("DefaultFontStyle");
 			var fontInfo = new FontInfo { m_fontName = { ExplicitValue = StyleServices.DefaultFont } };
 			if (styleFeatures != null)
@@ -3322,6 +3319,7 @@ namespace SIL.FieldWorks.XWorks
 			style.SetDefaultFontInfo(fontInfo);
 			var headwordNode = new ConfigurableDictionaryNode
 			{
+				TypeResolver = TestModelTypes.Resolve,
 				FieldDescription = "SIL.FieldWorks.XWorks.TestRootClass",
 				Label = "Headword",
 				DictionaryNodeOptions = ConfiguredXHTMLGeneratorTests.GetWsOptionsForLanguages(new[] { ws.LanguageTag }),

@@ -27,7 +27,6 @@ namespace SIL.FieldWorks.XWorks
 		[OneTimeTearDown]
 		public override void FixtureTeardown()
 		{
-			ConfiguredLcmGenerator.Init();
 			base.FixtureTeardown();
 			FwRegistrySettings.Release();
 			Dispose();
@@ -126,10 +125,10 @@ namespace SIL.FieldWorks.XWorks
 		[Test]
 		public void GetPropertyTypeForConfigurationNode_RootMemberWorks()
 		{
-			ConfiguredLcmGenerator.AssemblyFile = "xWorksTests";
 			var stringNode = new ConfigurableDictionaryNode { FieldDescription = "RootMember" };
 			var rootNode = new ConfigurableDictionaryNode
 			{
+				TypeResolver = TestModelTypes.Resolve,
 				FieldDescription = "SIL.FieldWorks.XWorks.TestRootClass",
 				Children = new List<ConfigurableDictionaryNode> { stringNode }
 			};
@@ -143,7 +142,6 @@ namespace SIL.FieldWorks.XWorks
 		[Test]
 		public void GetPropertyTypeForConfigurationNode_InterfacePropertyWorks()
 		{
-			ConfiguredLcmGenerator.AssemblyFile = "xWorksTests";
 			var interfaceNode = new ConfigurableDictionaryNode { FieldDescription = "TestString" };
 			var memberNode = new ConfigurableDictionaryNode
 			{
@@ -152,6 +150,7 @@ namespace SIL.FieldWorks.XWorks
 			};
 			var rootNode = new ConfigurableDictionaryNode
 			{
+				TypeResolver = TestModelTypes.Resolve,
 				FieldDescription = "SIL.FieldWorks.XWorks.TestRootClass",
 				Children = new List<ConfigurableDictionaryNode> { memberNode }
 			};
@@ -165,7 +164,6 @@ namespace SIL.FieldWorks.XWorks
 		[Test]
 		public void GetPropertyTypeForConfigurationNode_FirstParentInterfacePropertyIsUsable()
 		{
-			ConfiguredLcmGenerator.AssemblyFile = "xWorksTests";
 			var interfaceNode = new ConfigurableDictionaryNode { FieldDescription = "TestMoForm" };
 			var memberNode = new ConfigurableDictionaryNode
 			{
@@ -174,6 +172,7 @@ namespace SIL.FieldWorks.XWorks
 			};
 			var rootNode = new ConfigurableDictionaryNode
 			{
+				TypeResolver = TestModelTypes.Resolve,
 				FieldDescription = "SIL.FieldWorks.XWorks.TestRootClass",
 				Children = new List<ConfigurableDictionaryNode> { memberNode }
 			};
@@ -187,7 +186,6 @@ namespace SIL.FieldWorks.XWorks
 		[Test]
 		public void GetPropertyTypeForConfigurationNode_SecondParentInterfacePropertyIsUsable()
 		{
-			ConfiguredLcmGenerator.AssemblyFile = "xWorksTests";
 			var interfaceNode = new ConfigurableDictionaryNode { FieldDescription = "TestIcmObject" };
 			var memberNode = new ConfigurableDictionaryNode
 			{
@@ -196,6 +194,7 @@ namespace SIL.FieldWorks.XWorks
 			};
 			var rootNode = new ConfigurableDictionaryNode
 			{
+				TypeResolver = TestModelTypes.Resolve,
 				FieldDescription = "SIL.FieldWorks.XWorks.TestRootClass",
 				Children = new List<ConfigurableDictionaryNode> { memberNode }
 			};
@@ -209,7 +208,6 @@ namespace SIL.FieldWorks.XWorks
 		[Test]
 		public void GetPropertyTypeForConfigurationNode_GrandparentInterfacePropertyIsUsable()
 		{
-			ConfiguredLcmGenerator.AssemblyFile = "xWorksTests";
 			var interfaceNode = new ConfigurableDictionaryNode { FieldDescription = "TestCollection" };
 			var memberNode = new ConfigurableDictionaryNode
 			{
@@ -218,6 +216,7 @@ namespace SIL.FieldWorks.XWorks
 			};
 			var rootNode = new ConfigurableDictionaryNode
 			{
+				TypeResolver = TestModelTypes.Resolve,
 				FieldDescription = "SIL.FieldWorks.XWorks.TestRootClass",
 				Children = new List<ConfigurableDictionaryNode> { memberNode }
 			};
@@ -231,7 +230,6 @@ namespace SIL.FieldWorks.XWorks
 		[Test]
 		public void GetPropertyTypeForConfigurationNode_NonInterfaceMemberIsUsable()
 		{
-			ConfiguredLcmGenerator.AssemblyFile = "xWorksTests";
 			var stringNodeInClass = new ConfigurableDictionaryNode { FieldDescription = "TestNonInterfaceString" };
 			var memberNode = new ConfigurableDictionaryNode
 			{
@@ -240,6 +238,7 @@ namespace SIL.FieldWorks.XWorks
 			};
 			var rootNode = new ConfigurableDictionaryNode
 			{
+				TypeResolver = TestModelTypes.Resolve,
 				FieldDescription = "SIL.FieldWorks.XWorks.TestRootClass",
 				Children = new List<ConfigurableDictionaryNode> { memberNode }
 			};
@@ -253,7 +252,6 @@ namespace SIL.FieldWorks.XWorks
 		[Test]
 		public void GetPropertyTypeForConfigurationNode_InvalidChildDoesNotThrow()
 		{
-			ConfiguredLcmGenerator.AssemblyFile = "xWorksTests";
 			var interfaceNode = new ConfigurableDictionaryNode { FieldDescription = "TestCollection" };
 			var memberNode = new ConfigurableDictionaryNode
 			{
@@ -263,6 +261,7 @@ namespace SIL.FieldWorks.XWorks
 			};
 			var rootNode = new ConfigurableDictionaryNode
 			{
+				TypeResolver = TestModelTypes.Resolve,
 				FieldDescription = "SIL.FieldWorks.XWorks.TestRootClass",
 				Children = new List<ConfigurableDictionaryNode> { memberNode }
 			};
@@ -276,7 +275,6 @@ namespace SIL.FieldWorks.XWorks
 		[Test]
 		public void GetPropertyTypeForConfigurationNode_SubFieldWorks()
 		{
-			ConfiguredLcmGenerator.AssemblyFile = "xWorksTests";
 			var memberNode = new ConfigurableDictionaryNode
 			{
 				FieldDescription = "ConcreteMember",
@@ -284,6 +282,7 @@ namespace SIL.FieldWorks.XWorks
 			};
 			var rootNode = new ConfigurableDictionaryNode
 			{
+				TypeResolver = TestModelTypes.Resolve,
 				FieldDescription = "SIL.FieldWorks.XWorks.TestRootClass",
 				Children = new List<ConfigurableDictionaryNode> { memberNode }
 			};
@@ -297,7 +296,6 @@ namespace SIL.FieldWorks.XWorks
 		[Test]
 		public void GetPropertyTypeForConfigurationNode_InvalidSubFieldReturnsInvalidProperty()
 		{
-			ConfiguredLcmGenerator.AssemblyFile = "xWorksTests";
 			var memberNode = new ConfigurableDictionaryNode
 			{
 				FieldDescription = "ConcreteMember",
@@ -305,6 +303,7 @@ namespace SIL.FieldWorks.XWorks
 			};
 			var rootNode = new ConfigurableDictionaryNode
 			{
+				TypeResolver = TestModelTypes.Resolve,
 				FieldDescription = "SIL.FieldWorks.XWorks.TestRootClass",
 				Children = new List<ConfigurableDictionaryNode> { memberNode }
 			};
@@ -318,9 +317,9 @@ namespace SIL.FieldWorks.XWorks
 		[Test]
 		public void GetPropertyTypeForConfigurationNode_InvalidRootThrowsWithMessage()
 		{
-			ConfiguredLcmGenerator.AssemblyFile = "xWorksTests";
 			var rootNode = new ConfigurableDictionaryNode
 			{
+				TypeResolver = TestModelTypes.Resolve,
 				FieldDescription = "SIL.FieldWorks.XWorks.NonExistantClass",
 			};
 			// SUT
@@ -331,7 +330,6 @@ namespace SIL.FieldWorks.XWorks
 		[Test]
 		public void GetPropertyTypeForConfigurationNode_PictureFileReturnsCmPictureType()
 		{
-			ConfiguredLcmGenerator.AssemblyFile = "xWorksTests";
 			var pictureFileNode = new ConfigurableDictionaryNode { FieldDescription = "PictureFileRA" };
 			var memberNode = new ConfigurableDictionaryNode
 			{
@@ -341,6 +339,7 @@ namespace SIL.FieldWorks.XWorks
 			};
 			var rootNode = new ConfigurableDictionaryNode
 			{
+				TypeResolver = TestModelTypes.Resolve,
 				FieldDescription = "SIL.FieldWorks.XWorks.TestPictureClass",
 				Children = new List<ConfigurableDictionaryNode> { memberNode }
 			};
@@ -354,7 +353,6 @@ namespace SIL.FieldWorks.XWorks
 		[Test]
 		public void GetPropertyTypeForConfigurationNode_StTextReturnsPrimitive()
 		{
-			ConfiguredLcmGenerator.Init();
 			var fieldName = "CustomMultiPara";
 			using (var customField = new CustomFieldForTest(Cache, fieldName, fieldName, Cache.MetaDataCacheAccessor.GetClassId("LexEntry"), StTextTags.kClassId, -1,
 			 CellarPropertyType.OwningAtomic, Guid.Empty))
@@ -388,13 +386,13 @@ namespace SIL.FieldWorks.XWorks
 		[Test]
 		public void GetPropertyTypeForConfigurationNode_ExtensionMethodToString()
 		{
-			ConfiguredLcmGenerator.AssemblyFile = "xWorksTests";
 			var memberNode = new ConfigurableDictionaryNode
 			{
 				FieldDescription = "@extension:SIL.FieldWorks.XWorks.TestExtensionMethod.Creator",
 			};
 			var rootNode = new ConfigurableDictionaryNode
 			{
+				TypeResolver = TestModelTypes.Resolve,
 				FieldDescription = "SIL.FieldWorks.XWorks.TestPictureClass",
 				Children = new List<ConfigurableDictionaryNode> { memberNode },
 			};
@@ -408,7 +406,6 @@ namespace SIL.FieldWorks.XWorks
 		[Test]
 		public void GetPropertyTypeForConfigurationNode_ExtensionMethodMissingMethodDoesNotThrow()
 		{
-			ConfiguredLcmGenerator.AssemblyFile = "xWorksTests";
 			var missingClassMember = new ConfigurableDictionaryNode
 			{
 				FieldDescription = "@extension:SIL.FieldWorks.XWorks.MissingClass.Creator",
@@ -419,6 +416,7 @@ namespace SIL.FieldWorks.XWorks
 			};
 			var rootNode = new ConfigurableDictionaryNode
 			{
+				TypeResolver = TestModelTypes.Resolve,
 				FieldDescription = "SIL.FieldWorks.XWorks.TestPictureClass",
 				Children = new List<ConfigurableDictionaryNode> { missingClassMember, missingMethodMember },
 			};

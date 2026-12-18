@@ -61,40 +61,13 @@ namespace SIL.FieldWorks.XWorks
 		// A sanity check regex. Verifies that we are looking at a potential start of a table
 		private static readonly Regex USFMTableStart = new Regex(@"\A(\\d|\\tr)\s");
 
-		/// <summary>
-		/// The Assembly that the model Types should be loaded from. Allows test code to introduce a test model.
-		/// </summary>
-		internal static string AssemblyFile { get; set; }
-
-		/// <summary>
-		/// Map of the Assembly to the file name, so that different tests can use different models
-		/// </summary>
-		internal static Dictionary<string, Assembly> AssemblyMap = new Dictionary<string, Assembly>();
-
 		internal const string LookupComplexEntryType = "LookupComplexEntryType";
 
 		/// <summary>
 		/// The number of entries to add to a page when the user asks to see 'a few more'
 		/// </summary>
 		/// <remarks>internal to facilitate unit tests</remarks>
-		internal static int EntriesToAddCount { get; }
-
-		/// <summary>
-		/// Static initializer setting the AssemblyFile to the default LCM dll.
-		/// </summary>
-		static ConfiguredLcmGenerator()
-		{
-			Init();
-			EntriesToAddCount = 5;
-		}
-
-		/// <summary>
-		/// Sets initial values (or resets them after tests)
-		/// </summary>
-		internal static void Init()
-		{
-			AssemblyFile = "SIL.LCModel";
-		}
+		internal static int EntriesToAddCount { get; } = 5;
 
 		internal static bool IsEntryStyleRtl(ReadOnlyPropertyTable propertyTable, DictionaryConfigurationModel model)
 		{
@@ -570,7 +543,7 @@ namespace SIL.FieldWorks.XWorks
 				{
 #if DEBUG
 					var msg = string.Format("Issue with finding {0} for {1}", config.FieldDescription, entryType);
-					ShowConfigDebugInfo(msg, config);
+					ShowConfigDebugInfo(msg, config, settings);
 #endif
 					return settings.ContentGenerator.CreateFragment();
 				}
@@ -612,7 +585,7 @@ namespace SIL.FieldWorks.XWorks
 					{
 #if DEBUG
 						var msg = String.Format("Issue with finding (subField) {0} for (subType) {1}", subField, subType);
-						ShowConfigDebugInfo(msg, config);
+						ShowConfigDebugInfo(msg, config, settings);
 #endif
 						return settings.ContentGenerator.CreateFragment();
 					}
@@ -849,16 +822,17 @@ namespace SIL.FieldWorks.XWorks
 		}
 
 #if DEBUG
-		private static HashSet<ConfigurableDictionaryNode> s_reportedNodes = new HashSet<ConfigurableDictionaryNode>();
-
-		private static void ShowConfigDebugInfo(string msg, ConfigurableDictionaryNode config)
+		/// <summary>
+		/// Writes a configuration problem and the lineage of its node to the debug output,
+		/// the first time it is called for that node with these settings.
+		/// </summary>
+		private static void ShowConfigDebugInfo(string msg, ConfigurableDictionaryNode config, GeneratorSettings settings)
 		{
-			lock (s_reportedNodes)
+			lock (settings.ReportedNodes)
 			{
-//				Debug.WriteLine(msg);
-				if (s_reportedNodes.Contains(config))
+				if (!settings.ReportedNodes.Add(config))
 					return;
-				s_reportedNodes.Add(config);
+				Debug.WriteLine(msg);
 				while (config != null)
 				{
 					Debug.WriteLine("    Label={0}, FieldDescription={1}, SubField={2}", config.Label, config.FieldDescription, config.SubField ?? "");
@@ -1130,8 +1104,7 @@ namespace SIL.FieldWorks.XWorks
 			var subFolder = Path.GetDirectoryName(relativeDestination);
 			FileUtils.EnsureDirectoryExists(Path.GetDirectoryName(destination));
 			// If an audio file is referenced by multiple entries they could end up in separate threads.
-			// Locking on the PropertyTable seems safe since it will be the same PropertyTable for each thread.
-			lock (settings.PropertyTable)
+			lock (settings.MediaFileLock)
 			{
 				if (!File.Exists(destination))
 				{
@@ -1202,8 +1175,6 @@ namespace SIL.FieldWorks.XWorks
 			PrimitiveType,
 			InvalidProperty
 		}
-
-		private static Dictionary<ConfigurableDictionaryNode, PropertyType> _configNodeToTypeMap = new Dictionary<ConfigurableDictionaryNode, PropertyType>();
 
 		/// <summary>
 		/// Get the property type for a configuration node.  There is no other data available but the node itself.
@@ -1302,13 +1273,8 @@ namespace SIL.FieldWorks.XWorks
 					lineage.Push(next);
 			}
 			// pop off the root configuration and read the FieldDescription property to get our starting point
-			var assembly = GetAssemblyForFile(AssemblyFile);
 			var rootNode = lineage.Pop();
-			var lookupType = assembly.GetType(rootNode.FieldDescription);
-			if (lookupType == null) // If the FieldDescription didn't load prepend the default model namespace and try again
-			{
-				lookupType = assembly.GetType("SIL.LCModel.DomainImpl." + rootNode.FieldDescription);
-			}
+			var lookupType = GetTypeForRootNode(rootNode);
 			if (lookupType == null)
 			{
 				throw new ArgumentException(String.Format(xWorksStrings.InvalidRootConfigurationNode, rootNode.FieldDescription));
@@ -1444,16 +1410,17 @@ namespace SIL.FieldWorks.XWorks
 		}
 
 		/// <summary>
-		/// Loading an assembly is expensive so we cache the assembly once it has been loaded
-		/// for enahanced performance.
+		/// Finds the model class that a root node's FieldDescription names. A root node with a
+		/// TypeResolver gets whatever that returns. Any other root node names a class in the
+		/// LCM assembly, with or without the SIL.LCModel.DomainImpl namespace.
 		/// </summary>
-		private static Assembly GetAssemblyForFile(string assemblyFile)
+		private static Type GetTypeForRootNode(ConfigurableDictionaryNode rootNode)
 		{
-			if (!AssemblyMap.ContainsKey(assemblyFile))
-			{
-				AssemblyMap[assemblyFile] = Assembly.Load(AssemblyFile);
-			}
-			return AssemblyMap[assemblyFile];
+			if (rootNode.TypeResolver != null)
+				return rootNode.TypeResolver(rootNode.FieldDescription);
+			var lcmAssembly = typeof(LcmCache).Assembly;
+			return lcmAssembly.GetType(rootNode.FieldDescription)
+				?? lcmAssembly.GetType("SIL.LCModel.DomainImpl." + rootNode.FieldDescription);
 		}
 
 		/// <summary>
@@ -3562,6 +3529,22 @@ namespace SIL.FieldWorks.XWorks
 			public bool IsWebExport { get; }
 			public bool IsXhtmlExport { get; set; }
 			public bool IsTemplate { get; }
+
+			/// <summary>
+			/// Held while a media file is copied or converted into the export folder. Entries are
+			/// generated on several threads, and two entries can refer to the same file. Two
+			/// settings objects that export to the same folder at the same time must share one.
+			/// </summary>
+			public object MediaFileLock { get; set; } = new object();
+
+#if DEBUG
+			/// <summary>
+			/// The nodes that ShowConfigDebugInfo has already reported. Entries are generated
+			/// on several threads and most of them hit the same nodes, so each node is
+			/// reported once and not once for every entry.
+			/// </summary>
+			internal HashSet<ConfigurableDictionaryNode> ReportedNodes { get; } = new HashSet<ConfigurableDictionaryNode>();
+#endif
 
 			public GeneratorSettings(LcmCache cache, PropertyTable propertyTable, bool relativePaths,bool copyFiles, string exportPath, bool rightToLeft = false, bool isWebExport = false)
 				: this(cache, propertyTable == null ? null : new ReadOnlyPropertyTable(propertyTable), relativePaths, copyFiles, exportPath, rightToLeft, isWebExport)

@@ -101,7 +101,8 @@ namespace SIL.FieldWorks.XWorks
 		/// Field Descriptions of configuration nodes for notes which should have paragraph styles
 		/// </summary>
 		[XmlIgnore]
-		internal static List<string> NoteInParaStyles = new List<string>() { "AnthroNote", "DiscourseNote", "PhonologyNote", "GrammarNote", "SemanticsNote", "SocioLinguisticsNote", "GeneralNote", "EncyclopedicInfo" };
+		internal static readonly IReadOnlyCollection<string> NoteInParaStyles = Array.AsReadOnly(new[]
+			{ "AnthroNote", "DiscourseNote", "PhonologyNote", "GrammarNote", "SemanticsNote", "SocioLinguisticsNote", "GeneralNote", "EncyclopedicInfo" });
 
 		[XmlElement("HomographConfiguration")]
 		public DictionaryHomographConfiguration HomographConfiguration { get; set; }

@@ -600,6 +600,10 @@ namespace SIL.FieldWorks.XWorks
 				// could contain different data for unique names. The unique names can be generated
 				// in different orders.
 				displayXhtmlSettings.StylesGenerator = settings.StylesGenerator;
+				// N.B. Keep this line. Any export that runs two settings objects against
+				// one folder must share the lock, or two threads can copy the same media
+				// file at once.
+				displayXhtmlSettings.MediaFileLock = settings.MediaFileLock;
 				displayXhtmlSettings.WriteConfigSource = false;
 
 				var entryContents = new Tuple<ICmObject, StringBuilder, StringBuilder>[entryCount];
