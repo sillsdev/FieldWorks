@@ -2716,9 +2716,38 @@ namespace SIL.FieldWorks.WordWorks.Parser
 			hcFeatSys.Freeze();
 		}
 
+		private void LoadBoundaryMarker(IPhBdryMarker bdry, out CharacterDefinition cd)
+		{
+			cd = null;
+			string[] reps = bdry.CodesOS
+				.Where(c => !string.IsNullOrEmpty(RemoveDottedCircles(c.Representation.BestVernacularAlternative.Text)))
+				.Select(c => RemoveDottedCircles(c.Representation.BestVernacularAlternative.Text)).ToArray();
+			if (reps.Length == 0)
+				return;
+			if (reps.Any(r => m_table.Contains(r)))
+			{
+				// another phoneme or boundary marker has defined the same representation; skip it
+				// and leave it out of m_charDefs so each reference fails like an unknown boundary
+				m_logger.DuplicateBoundaryMarker(bdry);
+				return;
+			}
+			cd = m_table.AddBoundary(reps);
+			m_charDefs[bdry] = cd;
+		}
+
 		private void LoadCharacterDefinitionTable(IPhPhonemeSet phonemeSet)
 		{
 			m_table = new CharacterDefinitionTable { Name = phonemeSet.Name.BestAnalysisAlternative.Text };
+			// the system definitions go into the table before the phonemes and custom markers so
+			// that a phoneme or marker with the same representation is the one that is skipped
+			m_null = m_table.AddBoundary(new[] { "^0", "*0", "&0", "∅" });
+
+			IPhBdryMarker morphBdry = phonemeSet.BoundaryMarkersOC.FirstOrDefault(b => b.Guid == LangProjectTags.kguidPhRuleMorphBdry);
+			if (morphBdry != null)
+				LoadBoundaryMarker(morphBdry, out _);
+			if (!m_table.Contains("."))
+				m_table.AddBoundary(".");
+
 			foreach (IPhPhoneme phoneme in phonemeSet.PhonemesOC)
 			{
 				FeatureStruct fs = null;
@@ -2745,21 +2774,12 @@ namespace SIL.FieldWorks.WordWorks.Parser
 				}
 			}
 
-			foreach (IPhBdryMarker bdry in phonemeSet.BoundaryMarkersOC.Where(bdry => bdry.Guid != LangProjectTags.kguidPhRuleWordBdry))
-			{
-				string[] reps = bdry.CodesOS
-					.Where(c => !string.IsNullOrEmpty(RemoveDottedCircles(c.Representation.BestVernacularAlternative.Text)))
-					.Select(c => RemoveDottedCircles(c.Representation.BestVernacularAlternative.Text)).ToArray();
-				if (reps.Length > 0)
-				{
-					CharacterDefinition cd = m_table.AddBoundary(reps);
-					m_charDefs[bdry] = cd;
-				}
-			}
+			foreach (IPhBdryMarker bdry in phonemeSet.BoundaryMarkersOC.Where(bdry => bdry.Guid != LangProjectTags.kguidPhRuleWordBdry && bdry.Guid != LangProjectTags.kguidPhRuleMorphBdry))
+				LoadBoundaryMarker(bdry, out _);
 
-			m_null = m_table.AddBoundary(new[] { "^0", "*0", "&0", "∅" });
-			m_table.AddBoundary(".");
-			m_morphBdry = m_table["+"];
+			// the rules insert a literal "+" for every morpheme boundary they create
+			if (!m_table.TryGetValue("+", out m_morphBdry))
+				m_morphBdry = m_table.AddBoundary("+");
 
 			if (m_acceptUnspecifiedGraphemes)
 			{
