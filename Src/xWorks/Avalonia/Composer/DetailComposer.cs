@@ -1364,7 +1364,8 @@ namespace SIL.FieldWorks.XWorks
 			}
 
 			// A text row's writing systems: the layout set, restricted by visibleWritingSystems
-			// unless the row's part is under the Show-all reveal, then collapsed to one ws for
+			// unless the row's part is under the Show-all reveal, plus, for a multistring row,
+			// every option whose alternative holds data; then collapsed to one ws for
 			// String/Unicode props.
 			private IReadOnlyList<CoreWritingSystemDefinition> ResolveTextRowWritingSystems(int hvo, int flid,
 				CellarPropertyType type, ViewNode node)
@@ -1375,10 +1376,11 @@ namespace SIL.FieldWorks.XWorks
 				{
 					// The Writing Systems menu offers writing systems the project has not
 					// checked. Render from the SAME rule, or a chosen one cannot appear.
-					var spec = WritingSystemSpecOf(node, hvo);
+					var choices = FieldWritingSystemOptions.Choices(_cache, WritingSystemSpecOf(node, hvo));
 					systems = revealed
-						? FieldWritingSystemOptions.Options(_cache, spec)
-						: FieldWritingSystemOptions.Shown(_cache, spec, node.VisibleWritingSystems);
+						? choices.Options
+						: WithAlternativesHoldingData(choices.Options,
+							choices.Shown(node.VisibleWritingSystems), hvo, flid, type);
 				}
 				else
 				{
@@ -1421,6 +1423,28 @@ namespace SIL.FieldWorks.XWorks
 					systems = new[] { rowWs };
 				}
 				return systems;
+			}
+
+			// The shown writing systems plus every option whose alternative holds data, in option
+			// order: a field's selection hides only empty alternatives (LT-22777).
+			private IReadOnlyList<CoreWritingSystemDefinition> WithAlternativesHoldingData(
+				IReadOnlyList<CoreWritingSystemDefinition> options,
+				IReadOnlyList<CoreWritingSystemDefinition> shown, int hvo, int flid,
+				CellarPropertyType type)
+			{
+				if (type != CellarPropertyType.MultiString && type != CellarPropertyType.MultiUnicode)
+					return shown;
+				var shownIds = new HashSet<string>(shown.Select(ws => ws.Id),
+					StringComparer.OrdinalIgnoreCase);
+				var withData = options
+					.Where(ws => !shownIds.Contains(ws.Id)
+						&& _sda.get_MultiStringAlt(hvo, flid, ws.Handle)?.Length > 0)
+					.Select(ws => ws.Id)
+					.ToList();
+				if (withData.Count == 0)
+					return shown;
+				shownIds.UnionWith(withData);
+				return options.Where(ws => shownIds.Contains(ws.Id)).ToList();
 			}
 
 			// The per-writing-system display values of a text row, with any voice alternative swapped for
