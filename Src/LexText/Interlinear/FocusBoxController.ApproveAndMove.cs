@@ -480,13 +480,6 @@ namespace SIL.FieldWorks.IText
 			return false;
 		}
 
-		public bool OnDisplayApproveAll(object commandObject, ref UIItemDisplayProperties display)
-		{
-			display.Enabled = CanNavigateBundles;
-			display.Visible = display.Enabled;
-			return true; //we've handled this
-		}
-
 		public bool OnDisplayBrowseMoveNextSameLine(object commandObject, ref UIItemDisplayProperties display)
 		{
 			return OnDisplayBrowseMoveNext(commandObject, ref display);
