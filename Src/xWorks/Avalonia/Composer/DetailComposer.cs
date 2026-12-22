@@ -3591,7 +3591,8 @@ namespace SIL.FieldWorks.XWorks
 				}
 
 				var target = _cache.ServiceLocator.ObjectRepository.GetObject(targetHvo);
-				DescendInto(node, target, depth);
+				// An atomic field has no row of its own, so the target's rows take its level.
+				DescendIntoAtChildDepth(node, target, depth);
 			}
 
 			private void WalkSequence(ViewNode node, ICmObject obj, int depth)
@@ -3779,7 +3780,7 @@ namespace SIL.FieldWorks.XWorks
 				=> DescendIntoAtChildDepth(node, target, depth + 1);
 
 			// The descent, taking the depth the target's own rows land at rather than the
-			// caller's. A flattened sequence needs them one level shallower than caller-plus-one.
+			// caller's.
 			private void DescendIntoAtChildDepth(ViewNode node, ICmObject target, int childDepth)
 			{
 				var layoutName = string.IsNullOrEmpty(node.TargetLayout) ? "Normal" : node.TargetLayout;
