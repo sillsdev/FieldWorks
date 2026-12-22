@@ -2414,9 +2414,21 @@ namespace SIL.FieldWorks.IText
 			return true;
 		}
 
+		/// <summary>
+		/// Approve All applies to the whole text, so it stays available wherever the user has
+		/// clicked, including a translation or note line.
+		/// </summary>
+		public bool OnDisplayApproveAll(object commandObject, ref UIItemDisplayProperties display)
+		{
+			display.Visible = true;
+			// The text may have been deleted in another window.
+			display.Enabled = m_hvoRoot != 0 && RootStText.IsValidObject;
+			return true;
+		}
+
 		public bool OnApproveAll(object cmd)
 		{
-			ApproveAllSuggestedAnalyses(cmd as Command);
+			ApproveAllSuggestedAnalyses(cmd as ICommandUndoRedoText);
 			return false;
 		}
 
@@ -2424,27 +2436,32 @@ namespace SIL.FieldWorks.IText
 		/// Approve all the suggested analyses in this text. See LT-4312.
 		/// </summary>
 		/// <param name="cmd">The command object from the selection event.</param>
-		public void ApproveAllSuggestedAnalyses(Command cmd)
+		public void ApproveAllSuggestedAnalyses(ICommandUndoRedoText cmd)
 		{   // Go through the entire text looking for suggested analyses that can be approved.
 			// remember where the focus box or ip is
 			// might be on an analysis, labels or translation text
-			var helper = SelectionHelper.Create(RootBox.Site); // only helps restore translation and note line selections
+			var helper = SelectionHelper.Create(this); // only helps restore translation and note line selections
 			AnalysisOccurrence focusedWf = SelectedOccurrence; // need to restore focus box if selected
+			bool focusBoxWasInstalled = IsFocusBoxInstalled;
 
-			if (!FocusBox.PreCheckApprove())
+			if (focusBoxWasInstalled && !FocusBox.PreCheckApprove())
 				return;
 
-			var sandbox = FocusBox.InterlinWordControl as Sandbox;
-			if (sandbox == null)
+			var analyses = new SegmentServices.StTextAnnotationNavigator(RootStText)
+				.GetAnalysisOccurrencesAdvancingInStText().ToList();
+			var focusBox = FocusBox;
+			if (!focusBoxWasInstalled)
 			{
-				throw new Exception("Not expecting sandbox to ever be null.");
+				var firstSuggestion = analyses.FirstOrDefault(HasSuggestedAnalysis);
+				if (firstSuggestion == null)
+					return;
+				EnsureSandbox(focusBox, firstSuggestion);
 			}
-
-			var navigator = new SegmentServices.StTextAnnotationNavigator(SelectedOccurrence);
+			var sandbox = focusBox.InterlinWordControl;
 
 			// This needs to be outside the block for the UOW, since what we are suppressing
 			// happens at the completion of the UOW.
-			FocusBox.Hide();
+			focusBox.Hide();
 			SuppressResettingGuesses(
 				() =>
 				{
@@ -2452,27 +2469,24 @@ namespace SIL.FieldWorks.IText
 					UndoableUnitOfWorkHelper.Do(cmd.UndoText, cmd.RedoText, Cache.ActionHandlerAccessor,
 					() =>
 					{
-						var analyses = navigator.GetAnalysisOccurrencesAdvancingInStText().ToList();
 						foreach (var occ in analyses)
-						{   // This could be punctuation or any kind of analysis.
-							IAnalysis occAn = occ.Analysis; // averts “Access to the modified closure” warning in resharper
-							if (occAn is IWfiAnalysis || occAn is IWfiWordform)
-							{   // this is an analysis or a wordform
-								int hvo = Vc.GetGuess(occAn, occ);
-								if (occAn.Hvo != hvo)
-								{
-									// Move the sandbox to the next AnalysisOccurrence, then do the approval (using the sandbox data).
-									sandbox.SwitchWord(occ);
-									FocusBox.ApproveAnalysis(occ, false, true);
-								}
+						{
+							if (HasSuggestedAnalysis(occ))
+							{
+								// Move the sandbox to the next AnalysisOccurrence, then do the
+								// approval (using the sandbox data).
+								sandbox.SwitchWord(occ);
+								focusBox.ApproveAnalysis(occ, false, true);
 							}
 						}
 
 						// Restore the sandbox.
-						sandbox.SwitchWord(focusedWf);
+						if (focusedWf != null)
+							sandbox.SwitchWord(focusedWf);
 					});
 				});
-			FocusBox.Show();
+			if (focusBoxWasInstalled)
+				FocusBox.Show(); // the redraw may have replaced the focus box
 
 			// MoveFocusBoxIntoPlace();
 			if (focusedWf != null)
@@ -2480,6 +2494,41 @@ namespace SIL.FieldWorks.IText
 			else if (helper != null)
 				helper.SetSelection(true, true);
 			Update();
+		}
+
+		/// <summary>
+		/// True if the display shows a guess for this occurrence that the text does not hold yet.
+		/// </summary>
+		private bool HasSuggestedAnalysis(AnalysisOccurrence occurrence)
+		{
+			var analysis = occurrence.Analysis;
+			return (analysis is IWfiAnalysis || analysis is IWfiWordform)
+				&& Vc.GetGuess(analysis, occurrence) != analysis.Hvo;
+		}
+
+		/// <summary>
+		/// Gives a focus box that has not shown a word yet its Sandbox, without showing it.
+		/// </summary>
+		private void EnsureSandbox(FocusBoxController focusBox, AnalysisOccurrence occurrence)
+		{
+			if (focusBox.InterlinWordControl != null)
+				return;
+			try
+			{
+				// Redrawing a word whose direction differs from the text's must not replace
+				// the focus box here.
+				SuppressChanges = true;
+				// The Sandbox gets its guesses from the text it is installed in when created.
+				InstallFocusBox();
+				focusBox.SelectOccurrence(occurrence);
+				TryHideFocusBoxAndUninstall();
+			}
+			finally
+			{
+				SuppressChanges = false;
+			}
+			// The user did not select this word, so it must not become the text's bookmark.
+			focusBox.SelectedOccurrence = null;
 		}
 
 	}
