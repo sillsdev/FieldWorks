@@ -75,7 +75,7 @@ namespace FwAvaloniaTests
 
 			var items = view.GetVisualDescendants().OfType<FormItem>().ToList();
 			Assert.That(items, Is.Not.Empty, "expected the fields to render as Ursa FormItems");
-			var expected = new Thickness(0, FwAvaloniaDensity.RowSpacing);
+			var expected = new Thickness(0, FwAvaloniaDensity.FieldSpacing);
 			foreach (var item in items)
 			{
 				Assert.That(item.Margin, Is.EqualTo(expected),

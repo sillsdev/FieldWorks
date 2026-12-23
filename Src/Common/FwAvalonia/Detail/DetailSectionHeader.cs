@@ -45,6 +45,8 @@ namespace SIL.FieldWorks.Common.FwAvalonia.Detail
 			Background = FwAvaloniaDensity.TransparentBrush;
 			BorderThickness = new Thickness(0);
 			Padding = new Thickness(0);
+			// The theme's minimum button height would make the header twice as tall as its text.
+			MinHeight = 0;
 			// A section header hugs the left edge.
 			HorizontalAlignment = HorizontalAlignment.Left;
 			HorizontalContentAlignment = HorizontalAlignment.Left;

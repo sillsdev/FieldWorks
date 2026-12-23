@@ -152,7 +152,7 @@ namespace SIL.FieldWorks.Common.FwAvalonia.Detail
 			Action<string> writingSystemFocused = null, Action<string> navigationRequested = null,
 			double? wsAbbrevColumnWidth = null)
 		{
-			Spacing = FwAvaloniaDensity.RowSpacing;
+			Spacing = FwAvaloniaDensity.FieldSpacing;
 			var name = label ?? automationId;
 			AutomationProperties.SetAutomationId(this, automationId);
 			AutomationProperties.SetName(this, name);
@@ -303,7 +303,8 @@ namespace SIL.FieldWorks.Common.FwAvalonia.Detail
 				_teardown.Add(() => rows.PointerPressed -= pressed);
 			}
 
-			var abbrev = FwMultiWsTextField.CreateWsAbbrev(group.WsAbbrev, abbrevWidth);
+			var abbrev = FwMultiWsTextField.CreateWsAbbrev(group.WsAbbrev, abbrevWidth,
+				FwAvaloniaDensity.DetailEditorPadding.Top);
 			var grid = new Grid { ColumnDefinitions = new ColumnDefinitions("Auto,*") };
 			Grid.SetColumn(abbrev, 0);
 			Grid.SetColumn(rows, 1);
@@ -361,7 +362,7 @@ namespace SIL.FieldWorks.Common.FwAvalonia.Detail
 			var editor = new SlotTextBox
 			{
 				Text = row.Text,
-				Padding = FwAvaloniaDensity.EditorPadding,
+				Padding = FwAvaloniaDensity.DetailEditorPadding,
 				MinHeight = 0,
 				AcceptsReturn = false,
 				IsReadOnly = _editing == null,
@@ -852,7 +853,7 @@ namespace SIL.FieldWorks.Common.FwAvalonia.Detail
 			{
 				TextWrapping = TextWrapping.Wrap,
 				VerticalAlignment = VerticalAlignment.Top,
-				Padding = FwAvaloniaDensity.EditorPadding,
+				Padding = FwAvaloniaDensity.DetailEditorPadding,
 				FlowDirection = FlowDirection.LeftToRight
 			};
 			FwSurfaceStyles.MarkValueText(block);

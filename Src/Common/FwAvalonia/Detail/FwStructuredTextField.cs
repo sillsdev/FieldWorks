@@ -105,7 +105,7 @@ namespace SIL.FieldWorks.Common.FwAvalonia.Detail
 			var box = new TextBox
 			{
 				Text = currentRich?.PlainText ?? string.Empty,
-				Padding = FwAvaloniaDensity.EditorPadding,
+				Padding = FwAvaloniaDensity.DetailEditorPadding,
 				MinHeight = 0,
 				AcceptsReturn = false, // Enter inserts a NEW paragraph (handled below), never a line break
 				IsReadOnly = !paraEditable,

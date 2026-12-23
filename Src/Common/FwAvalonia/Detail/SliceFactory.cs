@@ -155,7 +155,8 @@ namespace SIL.FieldWorks.Common.FwAvalonia.Detail
 				default:
 					return new FwMultiWsTextField(field, automationId, context.EditContext,
 						context.WritingSystemFocused, context.MenuRequested, context.Clipboard,
-						context.ShowWritingSystemAbbreviation, context.Save, context.WsAbbrevColumnWidth);
+						context.ShowWritingSystemAbbreviation, context.Save, context.WsAbbrevColumnWidth,
+						isDetailRow: true);
 			}
 		}
 

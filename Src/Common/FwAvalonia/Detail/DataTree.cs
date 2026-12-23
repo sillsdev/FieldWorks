@@ -267,7 +267,7 @@ namespace SIL.FieldWorks.Common.FwAvalonia.Detail
 			// field); scoped to this Form only, trimmed toward the legacy DataTree row pitch.
 			_form.Styles.Add(new Style(s => s.OfType<FormItem>())
 			{
-				Setters = { new Setter(Layoutable.MarginProperty, new Thickness(0, FwAvaloniaDensity.RowSpacing)) }
+				Setters = { new Setter(Layoutable.MarginProperty, new Thickness(0, FwAvaloniaDensity.FieldSpacing)) }
 			});
 
 			// Column 0 is the single source for the label column's width: the splitter drags
@@ -1020,7 +1020,7 @@ namespace SIL.FieldWorks.Common.FwAvalonia.Detail
 					header = label;
 				}
 
-				header.Margin = new Thickness(indent.Left, 4, 0, FwAvaloniaDensity.FieldSpacing);
+				header.Margin = new Thickness(indent.Left, 0, 0, FwAvaloniaDensity.FieldSpacing);
 				AutomationProperties.SetAutomationId(header, automationId);
 
 				// A header with hotlinks offers its commands as links at the right of its own
@@ -1072,7 +1072,7 @@ namespace SIL.FieldWorks.Common.FwAvalonia.Detail
 			var labelBlock = new TextBlock
 			{
 				Text = field.Label ?? field.Field ?? string.Empty,
-				Margin = new Thickness(indent.Left, 1, 6, FwAvaloniaDensity.FieldSpacing),
+				Margin = new Thickness(indent.Left, FwAvaloniaDensity.DetailEditorPadding.Top, 6, FwAvaloniaDensity.FieldSpacing),
 				VerticalAlignment = VerticalAlignment.Top,
 				TextAlignment = TextAlignment.Left, // legacy labels are left-aligned in the label panel
 				// WrapWithOverflow (not Wrap) so a long word never breaks mid-word at this column
