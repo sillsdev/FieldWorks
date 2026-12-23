@@ -10,6 +10,7 @@ using System.Drawing;
 using System.Windows.Forms;
 using System.Xml;
 using SIL.FieldWorks.Common.FwUtils;
+using static SIL.FieldWorks.Common.FwUtils.FwUtils;
 using SIL.Utils;
 
 namespace XCore
@@ -33,8 +34,9 @@ namespace XCore
 	/// persistently.
 	/// It is mandatory to specify the area that the control is part of, but I (JT) don't know why.
 	///
-	/// If the mediator has a property called id_ShowFirstPane (e.g., LexEntryAndEditor_ShowFirstPane),
-	/// it will control the visibility of the first pane (visible if the property is true).
+	/// The property named "Show_" plus the id of the first pane's parameters (e.g.,
+	/// Show_DictionaryPubPreview) controls the visibility of the first pane (visible if the
+	/// property is true).
 	/// </summary>
 	/// <remarks>
 	/// IxCoreContentControl includes IxCoreColleague now,
@@ -50,7 +52,6 @@ namespace XCore
 		private PropertyTable m_propertyTable;
 		private bool m_prioritySecond; // true to give second pane first chance at broadcast messages.
 		private Size m_parentSizeHint;
-		private bool m_showingFirstPane;
 		private string m_propertyControllingVisibilityOfFirstPane;
 		// true to suppress collapsing fill pane below minimum
 		// It doesn't go on the superclass,
@@ -96,6 +97,8 @@ namespace XCore
 				return;
 			if (disposing)
 			{
+				Subscriber.Unsubscribe(PropertyConstants.PropertyChanged(m_propertyControllingVisibilityOfFirstPane),
+					ShowFirstPaneToggled);
 				if (m_mediator != null)
 					m_mediator.RemoveColleague(this);
 				if(components != null)
@@ -247,17 +250,18 @@ namespace XCore
 
 			string id = XmlUtils.GetAttributeValue(configurationParameters, "id", "");
 			m_propertyControllingVisibilityOfFirstPane = GetPropertyControllingVisibilityOfFirstPane(nodes[0]);
+			bool showingFirstPane;
 			if (m_propertyControllingVisibilityOfFirstPane == null)
 			{
-				m_showingFirstPane = false;
+				showingFirstPane = false;
 			}
 			else
 			{
-				m_showingFirstPane = true; // default
+				showingFirstPane = true; // default
 				// NOTE: we don't actually want to create and persist this property if it's not already loaded.
 				if (m_propertyTable.PropertyExists(m_propertyControllingVisibilityOfFirstPane, PropertyTable.SettingsGroup.LocalSettings))
 				{
-					m_showingFirstPane = m_propertyTable.GetValue<bool>(m_propertyControllingVisibilityOfFirstPane, PropertyTable.SettingsGroup.LocalSettings);
+					showingFirstPane = m_propertyTable.GetValue<bool>(m_propertyControllingVisibilityOfFirstPane, PropertyTable.SettingsGroup.LocalSettings);
 				}
 			}
 
@@ -288,7 +292,7 @@ namespace XCore
 			if (!String.IsNullOrEmpty(defaultFocusControl))
 				m_defaultFocusControl = defaultFocusControl;
 			MakeSubControl(nodes[0], Size, true);
-			Panel1Collapsed = !m_showingFirstPane;
+			Panel1Collapsed = !showingFirstPane;
 			MakeSubControl(nodes[1], Size, false);
 
 			// Attempt to focus the default child control if there is one configured
@@ -305,6 +309,11 @@ namespace XCore
 			//it's important to do this last, so that we don't go generating property change
 			//notifications that we then go trying to cope with before we are ready
 			mediator.AddColleague(this);
+			if (m_propertyControllingVisibilityOfFirstPane != null)
+			{
+				Subscriber.Subscribe(PropertyConstants.PropertyChanged(m_propertyControllingVisibilityOfFirstPane),
+					ShowFirstPaneToggled, m_propertyTable.GetWindow());
+			}
 			m_fOkToPersistSplit = true;
 		}
 
@@ -617,10 +626,10 @@ namespace XCore
 			}
 		}
 
-		/// summary>
-		/// Receives the broadcast message "PropertyChanged." If it is the ShowFirstPane
-		/// property, adjust.
-		/// /summary>
+		/// <summary>
+		/// Focuses the default control when the selected record or the Lexicon area's tool
+		/// changes.
+		/// </summary>
 		public void OnPropertyChanged(string name)
 		{
 			CheckDisposed();
@@ -632,20 +641,13 @@ namespace XCore
 			{
 				SetFocusInDefaultControl();
 			}
-			if (name == m_propertyControllingVisibilityOfFirstPane)
-			{
-				bool fShowFirstPane = m_propertyTable.GetBoolProperty(m_propertyControllingVisibilityOfFirstPane, true);
-				if (fShowFirstPane == m_showingFirstPane)
-					return; // just in case it didn't really change
+		}
 
-				m_showingFirstPane = fShowFirstPane;
-
-				Panel1Collapsed = !fShowFirstPane;
-
-				if (ShowFirstPaneChanged != null)
-					ShowFirstPaneChanged(this, new EventArgs());
-			}
-
+		// Shows or hides the first pane when the property that controls it is toggled.
+		private void ShowFirstPaneToggled(object showFirstPane)
+		{
+			Panel1Collapsed = !(bool)showFirstPane;
+			ShowFirstPaneChanged?.Invoke(this, EventArgs.Empty);
 		}
 
 		/// <summary>
