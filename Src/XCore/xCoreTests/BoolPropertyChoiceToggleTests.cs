@@ -13,20 +13,20 @@ namespace XCore
 {
 	/// <summary>
 	/// How <see cref="BoolPropertyChoice.OnClick"/> tells listeners about the property it
-	/// toggles: through Pub/Sub for the properties it publishes, through the Mediator for
-	/// the others.
+	/// toggles: through Pub/Sub, in its own window, whatever the property.
 	/// </summary>
 	[TestFixture]
 	public class BoolPropertyChoiceToggleTests
 	{
 		private const string ToolProperty = PropertyConstants.ShowHiddenFieldsSpecificPrefix + "someTool";
-		private const string OtherProperty = "toggledThing";
+		private const string ShowDictionaryPreview = "Show_DictionaryPubPreview";
+		private const string InventedProperty = "toggledThing";
 
 		private static readonly string[] s_properties =
 		{
 			ToolProperty, PropertyConstants.ShowHiddenFields, PropertyConstants.ITexts_AddWordsToLexicon,
 			PropertyConstants.ShowFailingItems_lexiconClassifiedDictionary, PropertyConstants.ShowInvisibleSpaces,
-			PropertyConstants.ClickInvisibleSpace, OtherProperty
+			PropertyConstants.ClickInvisibleSpace, ShowDictionaryPreview, InventedProperty
 		};
 
 		private Mediator m_mediator;
@@ -117,17 +117,20 @@ namespace XCore
 			Assert.That(m_spy.Names, Is.Empty, "the Mediator is not told of the toggle as well");
 		}
 
-		[Test]
-		public void Toggle_OfAnotherProperty_GoesToTheMediatorOnly()
+		[TestCase(ShowDictionaryPreview)]
+		[TestCase(InventedProperty)]
+		public void Toggle_OfAnItemWithNoSettingsGroup_PublishesEachNewValueInItsOwnWindow(string property)
 		{
-			var choice = MakeChoice(OtherProperty, string.Empty);
+			var choice = MakeChoice(property, string.Empty);
 
 			// SUT
 			choice.OnClick(null, EventArgs.Empty);
+			choice.OnClick(null, EventArgs.Empty);
 
-			Assert.That(m_heard, Is.Empty);
+			Assert.That(m_heard, Is.EqualTo(new object[] { true, false }));
+			Assert.That(m_heardInOtherWindow, Is.Empty);
 			DrainMediator();
-			Assert.That(m_spy.Names, Is.EqualTo(new[] { OtherProperty }));
+			Assert.That(m_spy.Names, Is.Empty, "the Mediator is not told of the toggle as well");
 		}
 
 		// The choice a menu or pane bar builds for a boolProperty item.

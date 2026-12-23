@@ -416,25 +416,12 @@ namespace XCore
 			if (CommandAuthority?.ToggleProperty(BoolPropertyName) == true)
 				return;
 			//toggle our value
-			var publishesToggle = PublishesToggle(BoolPropertyName);
 			var newValue = !BoolPropertyValue;
-			var changed = m_propertyTable.SetProperty(BoolPropertyName, newValue, PropertyTableGroup, !publishesToggle);
-			if (changed && publishesToggle)
+			if (m_propertyTable.SetProperty(BoolPropertyName, newValue, PropertyTableGroup, false))
 			{
 				Publisher.Publish(new PublisherParameterObject(PropertyConstants.PropertyChanged(BoolPropertyName),
 					newValue, m_propertyTable.GetWindow()));
 			}
-		}
-
-		// Whether the listeners of this property hear of a toggle through Pub/Sub.
-		private static bool PublishesToggle(string propertyName)
-		{
-			return propertyName == PropertyConstants.ShowHiddenFields
-				|| propertyName == PropertyConstants.ITexts_AddWordsToLexicon
-				|| propertyName == PropertyConstants.ShowFailingItems_lexiconClassifiedDictionary
-				|| propertyName == PropertyConstants.ShowInvisibleSpaces
-				|| propertyName == PropertyConstants.ClickInvisibleSpace
-				|| propertyName.StartsWith(PropertyConstants.ShowHiddenFieldsSpecificPrefix, StringComparison.Ordinal);
 		}
 
 		/// <summary>

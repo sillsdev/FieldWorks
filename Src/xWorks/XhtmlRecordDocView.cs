@@ -28,6 +28,8 @@ namespace SIL.FieldWorks.XWorks
 		private XWebBrowser m_mainView;
 		internal string m_configObjectName;
 		private DictionaryPublicationDecorator m_pubDecorator;
+		// True when a record came while this view was hidden and is still to be shown.
+		private bool m_showRecordWhenVisible;
 
 		public DictionaryPublicationDecorator PublicationDecorator
 		{
@@ -164,7 +166,28 @@ namespace SIL.FieldWorks.XWorks
 
 		protected override void ShowRecord()
 		{
-			if (!m_fullyInitialized || IsDisposed || m_mainView.IsDisposed || !Visible)
+			if (!m_fullyInitialized || IsDisposed)
+				return;
+			// A hidden view shows the current record when it next becomes visible.
+			m_showRecordWhenVisible = !Visible;
+			if (Visible)
+				LoadRecord();
+		}
+
+		protected override void OnVisibleChanged(EventArgs e)
+		{
+			base.OnVisibleChanged(e);
+			if (m_showRecordWhenVisible && Visible)
+				ShowRecord();
+		}
+
+		/// <summary>
+		/// Generates the current record's XHTML and loads it into the browser. Apart from
+		/// ShowRecord so a test can count the loads without creating a browser.
+		/// </summary>
+		protected virtual void LoadRecord()
+		{
+			if (m_mainView.IsDisposed)
 				return;
 			base.ShowRecord();
 			var cmo = Clerk.CurrentObject;
