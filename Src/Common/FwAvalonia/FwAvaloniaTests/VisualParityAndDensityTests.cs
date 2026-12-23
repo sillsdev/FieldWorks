@@ -139,8 +139,9 @@ namespace FwAvaloniaTests
 			Assert.That(FwAvaloniaDensity.LabelColumnWidth, Is.EqualTo(150d));
 			Assert.That(FwAvaloniaDensity.WsAbbrevWidth, Is.EqualTo(60d));
 			Assert.That(FwAvaloniaDensity.RowSpacing, Is.EqualTo(1d));
-			Assert.That(FwAvaloniaDensity.FieldSpacing, Is.EqualTo(1d));
+			Assert.That(FwAvaloniaDensity.FieldSpacing, Is.EqualTo(0d));
 			Assert.That(FwAvaloniaDensity.EditorPadding, Is.EqualTo(new Thickness(3, 1, 3, 1)));
+			Assert.That(FwAvaloniaDensity.DetailEditorPadding, Is.EqualTo(new Thickness(3, 0, 3, 0)));
 			Assert.That(FwAvaloniaDensity.SliceMargin, Is.EqualTo(new Thickness(4, 2, 4, 2)));
 			Assert.That(FwAvaloniaDensity.BrowseRowMinHeight, Is.EqualTo(18d));
 		}

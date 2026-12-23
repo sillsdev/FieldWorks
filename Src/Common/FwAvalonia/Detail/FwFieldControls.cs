@@ -72,9 +72,12 @@ namespace SIL.FieldWorks.Common.FwAvalonia.Detail
 			IFwClipboard clipboard = null,
 			bool showWritingSystemAbbreviation = true,
 			Action save = null,
-			double? wsAbbrevColumnWidth = null)
+			double? wsAbbrevColumnWidth = null,
+			bool isDetailRow = false)
 		{
-			Spacing = FwAvaloniaDensity.RowSpacing;
+			// Outside a detail row the field keeps roomier spacing.
+			Spacing = isDetailRow ? FwAvaloniaDensity.FieldSpacing : FwAvaloniaDensity.RowSpacing;
+			var padding = isDetailRow ? FwAvaloniaDensity.DetailEditorPadding : FwAvaloniaDensity.EditorPadding;
 			AutomationProperties.SetAutomationId(this, automationId);
 			AutomationProperties.SetName(this, field.Label ?? field.Field ?? automationId);
 			var resolvedWsAbbrevColumnWidth = wsAbbrevColumnWidth ?? FwAvaloniaDensity.WsAbbrevWidth;
@@ -82,7 +85,7 @@ namespace SIL.FieldWorks.Common.FwAvalonia.Detail
 			_teardown.Add(_valueStops);
 			foreach (var value in field.Values)
 				AddValueRow(field, automationId, editContext, writingSystemFocused,
-					menuRequested, clipboard, showWritingSystemAbbreviation, value, resolvedWsAbbrevColumnWidth);
+					menuRequested, clipboard, showWritingSystemAbbreviation, value, resolvedWsAbbrevColumnWidth, padding);
 			// One Tab stop for the field; arrows move between its writing systems (LT-22688).
 			_valueStops.ApplyTabStops();
 		}
@@ -116,17 +119,18 @@ namespace SIL.FieldWorks.Common.FwAvalonia.Detail
 		private void AddValueRow(DetailField field, string automationId,
 			IDetailEditContext editContext, Action<string> writingSystemFocused,
 			Action<DetailMenuRequest> menuRequested, IFwClipboard clipboard,
-			bool showWritingSystemAbbreviation, DetailWsValue value, double wsAbbrevColumnWidth)
+			bool showWritingSystemAbbreviation, DetailWsValue value, double wsAbbrevColumnWidth,
+			Thickness padding)
 		{
 				var currentRich = value.RichText;
-				var abbrev = CreateWsAbbrev(value.WsAbbrev, wsAbbrevColumnWidth);
+				var abbrev = CreateWsAbbrev(value.WsAbbrev, wsAbbrevColumnWidth, padding.Top);
 
 				// Values render flat with no box/fill, and go read-only with a tooltip
 				// -- instead of corrupting on the first keystroke -- when a run carries
 				// an ORC or non-round-trippable TsString property, or is audio.
 				var valueIsReadOnly = editContext == null || !field.IsEditable || !value.CanEditRichText
 					|| value.IsAudio;
-				var box = CreateValueBox(field, value, valueIsReadOnly);
+				var box = CreateValueBox(field, value, valueIsReadOnly, padding);
 				var valueStop = _valueStops.Add(box);
 
 				WireGhostPrompt(box, field);
@@ -769,14 +773,15 @@ namespace SIL.FieldWorks.Common.FwAvalonia.Detail
 		// own fixed gutter column (see the row Grid below) so a bold vernacular value can never crowd
 		// or overlap it. ClipToBounds keeps an unusually long abbreviation inside the gutter width
 		// rather than bleeding into the value column.
-		internal static TextBlock CreateWsAbbrev(string wsAbbrev, double wsAbbrevColumnWidth)
+		// topMargin is the value's own top padding, so the two stay level.
+		internal static TextBlock CreateWsAbbrev(string wsAbbrev, double wsAbbrevColumnWidth, double topMargin)
 		{
 			var abbrev = new TextBlock
 			{
 				Text = wsAbbrev,
 				MinWidth = wsAbbrevColumnWidth,
 				VerticalAlignment = VerticalAlignment.Top,
-				Margin = new Thickness(0, 1, FwAvaloniaDensity.WsAbbrevGutter, 0),
+				Margin = new Thickness(0, topMargin, FwAvaloniaDensity.WsAbbrevGutter, 0),
 				FontSize = FwAvaloniaDensity.WsAbbrevFontSize,
 				Foreground = FwAvaloniaDensity.WsAbbrevBrush,
 				ClipToBounds = true
@@ -788,12 +793,13 @@ namespace SIL.FieldWorks.Common.FwAvalonia.Detail
 
 		// The flat value editor: a voice/audio or rich-content-lossy value is read-only and carries the
 		// explanatory tooltip; project WS font, size, bold, and RTL flow ride the value's own metadata.
-		private static TextBox CreateValueBox(DetailField field, DetailWsValue value, bool valueIsReadOnly)
+		private static TextBox CreateValueBox(DetailField field, DetailWsValue value, bool valueIsReadOnly,
+			Thickness padding)
 		{
 			var box = new TextBox
 			{
 				Text = value.Value,
-				Padding = FwAvaloniaDensity.EditorPadding,
+				Padding = padding,
 				MinHeight = 0,
 				AcceptsReturn = false,
 				IsReadOnly = valueIsReadOnly,
@@ -1141,7 +1147,7 @@ namespace SIL.FieldWorks.Common.FwAvalonia.Detail
 			Action<DetailMenuRequest> menuRequested = null)
 		{
 			_selectedKey = field.SelectedOptionKey;
-			Padding = FwAvaloniaDensity.EditorPadding;
+			Padding = FwAvaloniaDensity.DetailEditorPadding;
 			MinHeight = 0;
 			// A valued chooser IS its text, so that is the target. An EMPTY one has no text to
 			// wrap and collapsed to a sliver, so only that case fills the cell.
@@ -1567,7 +1573,7 @@ namespace SIL.FieldWorks.Common.FwAvalonia.Detail
 						Text = item.Name,
 						VerticalAlignment = VerticalAlignment.Center,
 						Margin = FwAvaloniaDensity.TrailingItemGap,
-						Padding = FwAvaloniaDensity.EditorPadding,
+						Padding = FwAvaloniaDensity.DetailEditorPadding,
 						MinWidth = 0,
 						MinHeight = 0,
 						BorderThickness = new Thickness(0),
@@ -1817,7 +1823,7 @@ namespace SIL.FieldWorks.Common.FwAvalonia.Detail
 				{
 					VerticalAlignment = VerticalAlignment.Center,
 					Margin = FwAvaloniaDensity.TrailingItemGap,
-					Padding = FwAvaloniaDensity.EditorPadding,
+					Padding = FwAvaloniaDensity.DetailEditorPadding,
 					MinWidth = FwAvaloniaDensity.NewItemSlotMinWidth,
 					MinHeight = 0,
 					BorderThickness = new Thickness(0),
@@ -2444,7 +2450,7 @@ namespace SIL.FieldWorks.Common.FwAvalonia.Detail
 			IsChecked = bool.TryParse(field?.SelectedOptionKey, out var value) && value;
 			_wiring = false;
 
-			Padding = FwAvaloniaDensity.EditorPadding;
+			Padding = FwAvaloniaDensity.DetailEditorPadding;
 			MinHeight = 0;
 			HorizontalAlignment = HorizontalAlignment.Left;
 			VerticalAlignment = VerticalAlignment.Center;

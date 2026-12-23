@@ -29,14 +29,18 @@
 	     as distinct from the value. Matches Semi's own ExtraTight spacing step exactly. -->
 	<StaticResource x:Key="DataTree.WsAbbrevGutter" ResourceKey="SemiSpacingExtraTight"/>
 
-	<!-- Vertical spacing between writing-system rows within a field. -->
+	<!-- Vertical spacing between the lines of one control. -->
 	<x:Double x:Key="DataTree.RowSpacing">1</x:Double>
 
-	<!-- Vertical spacing between fields. -->
-	<x:Double x:Key="DataTree.FieldSpacing">1</x:Double>
+	<!-- Vertical spacing between detail fields: none, so only the rule separates them. -->
+	<x:Double x:Key="DataTree.FieldSpacing">0</x:Double>
 
-	<!-- Compact padding inside text editors. -->
+	<!-- Compact padding inside a text editor that stands alone, outside a detail row. -->
 	<Thickness x:Key="DataTree.EditorPadding">3,1,3,1</Thickness>
+
+	<!-- Padding inside a detail row's value. Nothing above or below: a line of text is
+		already as tall as its font's full line. -->
+	<Thickness x:Key="DataTree.DetailEditorPadding">3,0,3,0</Thickness>
 
 	<!-- Compact list/table row height (legacy XMLViews rows are ~17px), replacing the taller
 	     Fluent ListBoxItem floor and the budget the checkbox/radio glyph sizes derive from. -->
@@ -171,9 +175,9 @@
 	<!-- Horizontal gap between two hotlinks on a section header's line. -->
 	<x:Double x:Key="DataTree.HotlinkGap">8</x:Double>
 
-	<!-- Padding inside one hotlink button: room for its tint around the text and for the
-	     keyboard focus ring to clear the glyphs. -->
-	<Thickness x:Key="DataTree.HotlinkPadding">8,2,8,2</Thickness>
+	<!-- Padding inside one hotlink button: room for its tint around the text. Nothing above or
+		below, so a header row keeps its height when its hotlinks appear. -->
+	<Thickness x:Key="DataTree.HotlinkPadding">8,0,8,0</Thickness>
 
 	<!-- Corner radius of a hotlink button. Matches Semi's own Small radius step exactly. -->
 	<StaticResource x:Key="DataTree.HotlinkCornerRadius" ResourceKey="SemiBorderRadiusSmall"/>

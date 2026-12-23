@@ -8,8 +8,10 @@ using System.Linq;
 using Avalonia;
 using Avalonia.Automation;
 using Avalonia.Controls;
+using Avalonia.Controls.Documents;
 using Avalonia.Layout;
 using Avalonia.Media;
+using Avalonia.Media.TextFormatting;
 
 namespace SIL.FieldWorks.Common.FwAvalonia.Detail
 {
@@ -17,7 +19,8 @@ namespace SIL.FieldWorks.Common.FwAvalonia.Detail
 	/// A section header's hotlinks: one small tinted button per command, left to right in
 	/// menu order. Only the leading links that fit the width the strip is given are
 	/// drawn; the rest are laid out at zero size and leave the Tab order, so a narrow pane
-	/// never shows half a link.
+	/// never shows half a link. An empty strip is as tall as a link, so showing and clearing
+	/// the links moves nothing below them.
 	/// </summary>
 	internal sealed class DetailHotlinkStrip : Panel
 	{
@@ -114,7 +117,7 @@ namespace SIL.FieldWorks.Common.FwAvalonia.Detail
 		protected override Size MeasureOverride(Size availableSize)
 		{
 			var gap = FwAvaloniaDensity.HotlinkGap;
-			double width = 0, height = 0;
+			double width = 0, height = LinkHeight();
 			_fittingCount = 0;
 			var stillFits = true;
 			foreach (var child in Children)
@@ -135,6 +138,17 @@ namespace SIL.FieldWorks.Common.FwAvalonia.Detail
 				_fittingCount++;
 			}
 			return new Size(width, height);
+		}
+
+		// The height of a link's one line of text and its padding.
+		private double LinkHeight()
+		{
+			var padding = FwAvaloniaDensity.HotlinkPadding;
+			using (var line = new TextLayout("X", new Typeface(TextElement.GetFontFamily(this)),
+				FwAvaloniaDensity.HotlinkFontSize, null))
+			{
+				return line.Height + padding.Top + padding.Bottom;
+			}
 		}
 
 		protected override Size ArrangeOverride(Size finalSize)

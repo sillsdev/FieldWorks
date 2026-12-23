@@ -46,14 +46,18 @@ namespace SIL.FieldWorks.Common.FwAvalonia
 		/// </summary>
 		public static double WsAbbrevGutter => FwThemeResources.RequireDouble(GeneratedTokenKeys.DataTree_WsAbbrevGutter);
 
-		/// <summary>Vertical spacing between writing-system rows within a field.</summary>
+		/// <summary>Vertical spacing between the lines of one control.</summary>
 		public static double RowSpacing => FwThemeResources.RequireDouble(GeneratedTokenKeys.DataTree_RowSpacing);
 
-		/// <summary>Vertical spacing between fields.</summary>
+		/// <summary>Vertical spacing between detail fields.</summary>
 		public static double FieldSpacing => FwThemeResources.RequireDouble(GeneratedTokenKeys.DataTree_FieldSpacing);
 
-		/// <summary>Compact padding inside text editors.</summary>
+		/// <summary>Compact padding inside a text editor that stands alone, outside a detail
+		/// row.</summary>
 		public static Thickness EditorPadding => FwThemeResources.RequireThickness(GeneratedTokenKeys.DataTree_EditorPadding);
+
+		/// <summary>Padding inside a detail row's value.</summary>
+		public static Thickness DetailEditorPadding => FwThemeResources.RequireThickness(GeneratedTokenKeys.DataTree_DetailEditorPadding);
 
 		/// <summary>
 		/// Compact list/table row height (legacy XMLViews rows are ~17px), replacing the taller
