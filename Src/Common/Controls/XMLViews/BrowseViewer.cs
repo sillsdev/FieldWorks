@@ -216,8 +216,6 @@ namespace SIL.FieldWorks.Common.Controls
 		/// </summary>
 		private XMLViewsDataCache m_specialCache;
 
-		/// <summary></summary>
-		protected int m_icolCurrent = 0;
 //		bool m_doHScroll = false;
 		/// <summary/>
 		protected Button m_configureButton;
@@ -747,7 +745,6 @@ namespace SIL.FieldWorks.Common.Controls
 
 			for (int i = 0; i < sorters.Count; i++)
 			{
-				// set our current column to the one we are sorting.
 				int ifsi = ColumnInfoIndexOfCompatibleSorter((RecordSorter)sorters[i]);
 
 				// set our header column arrow
@@ -774,13 +771,9 @@ namespace SIL.FieldWorks.Common.Controls
 			m_lvHeader.Refresh();
 		}
 
-		// Sets the sort arrow for the given header column. Also sets the current column if
-		// its a valid header column.
+		// Sets the sort arrow for the given header column.
 		private void SetSortArrowColumn(int iSortArrowColumn, SortOrder order, DhListView.ArrowSize size)
 		{
-			if (iSortArrowColumn >= 0)
-				m_icolCurrent = iSortArrowColumn;
-
 			m_lvHeader.ShowHeaderIcon(iSortArrowColumn, order, size);
 		}
 
@@ -980,12 +973,6 @@ namespace SIL.FieldWorks.Common.Controls
 					m_lvHeader.Columns.Add(ch);
 				}
 			}
-			// set default property, so it doesn't accidentally get set
-			// in OnPropertyChanged() when user right clicks for the first time (cf. LT-2789).
-			m_propertyTable.SetDefault("SortedFromEnd", false, PropertyTable.SettingsGroup.LocalSettings);
-			// set default property, so it doesn't accidentally get set
-			// in OnPropertyChanged() when user right clicks for the first time (cf. LT-2789).
-			m_propertyTable.SetDefault("SortedByLength", false, PropertyTable.SettingsGroup.LocalSettings);
 
 			//
 			// FilterBar
@@ -1552,8 +1539,6 @@ namespace SIL.FieldWorks.Common.Controls
 					{
 						m_xbv.SelectionChangedEvent -= OnSelectionChanged;
 						m_xbv.SelectedIndexChanged -= m_xbv_SelectedIndexChanged;
-						if (m_xbv.Mediator != null && !m_xbv.Mediator.IsDisposed)
-							m_xbv.Mediator.RemoveColleague(this);
 						if (!m_scrollContainer.Controls.Contains(m_xbv))
 							m_xbv.Dispose();
 					}
@@ -2379,9 +2364,7 @@ namespace SIL.FieldWorks.Common.Controls
 		}
 
 		/// <summary>
-		/// Gets the "sorted from end" flag for the specified column.  This is implemented seperately from
-		/// the CurrentColumnSortedFromEnd property because the XmlBrowseViewBase needs to know for columns
-		/// other than the current one.
+		/// Gets the "sorted from end" flag for the specified column.
 		/// </summary>
 		/// <param name="icol">The column index</param>
 		/// <returns></returns>
@@ -2396,61 +2379,6 @@ namespace SIL.FieldWorks.Common.Controls
 				return (grs.Comparer as StringFinderCompare).SortedFromEnd;
 			else
 				return false;
-		}
-
-		/// <summary>
-		/// Get/Set the "sorted from end" flag for the current column.  This is part of
-		/// handling right mouse button clicks in the column headers.
-		/// </summary>
-		private bool CurrentColumnSortedFromEnd
-		{
-			get
-			{
-				// See notes on the method for why this is different than the other ones
-				return SpecificColumnSortedFromEnd(m_icolCurrent);
-			}
-			set
-			{
-				GenRecordSorter grs = GetCurrentColumnSorter() as GenRecordSorter;
-				Debug.Assert(grs != null, "Current Column does not have a sorter.");
-				if (grs == null)
-					return;
-				Debug.Assert(grs.Comparer as StringFinderCompare != null,
-					"Current Column does not have one of our sorters.");
-				if (grs.Comparer as StringFinderCompare != null)
-					(grs.Comparer as StringFinderCompare).SortedFromEnd = value;
-			}
-		}
-
-		/// <summary>
-		/// Get/Set the "sorted by word length" flag for the current column.  This is part of
-		/// handling right mouse button clicks in the column headers.
-		/// </summary>
-		private bool CurrentColumnSortedByLength
-		{
-			get
-			{
-				GenRecordSorter grs = GetCurrentColumnSorter() as GenRecordSorter;
-				if (grs == null)
-					return false;
-				Debug.Assert(grs.Comparer as StringFinderCompare != null,
-					"Current Column does not have one of our sorters.");
-				if (grs.Comparer as StringFinderCompare != null)
-					return (grs.Comparer as StringFinderCompare).SortedByLength;
-				else
-					return false;
-			}
-			set
-			{
-				GenRecordSorter grs = GetCurrentColumnSorter() as GenRecordSorter;
-				Debug.Assert(grs != null, "Current Column does not have a sorter.");
-				if (grs == null)
-					return;
-				Debug.Assert(grs.Comparer as StringFinderCompare != null,
-					"Current Column does not have one of our sorters.");
-				if (grs.Comparer as StringFinderCompare != null)
-					(grs.Comparer as StringFinderCompare).SortedByLength = value;
-			}
 		}
 
 		/// <summary>
@@ -2470,13 +2398,79 @@ namespace SIL.FieldWorks.Common.Controls
 			FilterSortItem fsi = m_filterBar.ColumnInfo[ifsi];
 			if (fsi == null)
 				return;			// Can't sort by this column.
-			m_icolCurrent = e.Column;
 
 			XWindow window = m_propertyTable.GetValue<XWindow>("window");
 			window.ShowContextMenu("mnuBrowseHeader",
 				new Point(Cursor.Position.X, Cursor.Position.Y),
-				new TemporaryColleagueParameter(m_xbv.Mediator, this, false),
-				null); // No MessageSequencer
+				new HeaderMenuAuthority(this, fsi));
+		}
+
+		/// <summary>
+		/// Answers the two sort commands of the header menu for the column whose header was
+		/// right-clicked. Internal so a test can ask it without showing a menu.
+		/// </summary>
+		internal sealed class HeaderMenuAuthority : ICommandAuthority
+		{
+			// The messages of the menu's two commands.
+			private const string SortedFromEndMessage = "SortedFromEnd";
+			private const string SortedByLengthMessage = "SortedByLength";
+
+			private readonly BrowseViewer m_viewer;
+			private readonly FilterSortItem m_column;
+
+			internal HeaderMenuAuthority(BrowseViewer viewer, FilterSortItem column)
+			{
+				m_viewer = viewer;
+				m_column = column;
+			}
+
+			private StringFinderCompare Comparer
+				=> (StringFinderCompare)((GenRecordSorter)m_column.Sorter).Comparer;
+
+			public bool UpdateDisplay(Command command, UIItemDisplayProperties display)
+			{
+				switch (command.MessageString)
+				{
+					case SortedFromEndMessage:
+						display.Visible = true;
+						display.Enabled = true;
+						display.Checked = Comparer.SortedFromEnd;
+						return true;
+					case SortedByLengthMessage:
+						bool canSortByLength = XmlUtils.GetOptionalBooleanAttributeValue(m_column.Spec,
+							"cansortbylength", false);
+						display.Visible = canSortByLength;
+						display.Enabled = canSortByLength;
+						display.Checked = Comparer.SortedByLength;
+						return true;
+					default:
+						return false;
+				}
+			}
+
+			public bool Execute(Command command)
+			{
+				switch (command.MessageString)
+				{
+					case SortedFromEndMessage:
+						Comparer.SortedFromEnd = !Comparer.SortedFromEnd;
+						break;
+					case SortedByLengthMessage:
+						Comparer.SortedByLength = !Comparer.SortedByLength;
+						break;
+					default:
+						return false;
+				}
+				// A list that has not been sorted has nothing to sort again; the column keeps
+				// the setting for when it is sorted.
+				if (m_viewer.Sorter != null)
+					m_viewer.SetAndRaiseSorter(m_viewer.Sorter, true);
+				return true;
+			}
+
+			public bool UpdatePropertyDisplay(string propertyName, UIItemDisplayProperties display) => false;
+
+			public bool ToggleProperty(string propertyName) => false;
 		}
 
 		/// ------------------------------------------------------------------------------------
@@ -3181,62 +3175,6 @@ namespace SIL.FieldWorks.Common.Controls
 				SelectedIndexChanged(this, new EventArgs());
 		}
 
-		/// ------------------------------------------------------------------------------------
-		/// <summary>
-		/// Enable the "Sort from end" menu command.
-		/// </summary>
-		/// <param name="commandObject">The command object.</param>
-		/// <param name="display">The display.</param>
-		/// <returns></returns>
-		/// ------------------------------------------------------------------------------------
-		public bool OnDisplaySortedFromEnd(object commandObject,
-			ref UIItemDisplayProperties display)
-		{
-			CheckDisposed();
-
-			display.Visible = true;
-			display.Enabled = true;
-			display.Checked = CurrentColumnSortedFromEnd;
-			return true;
-		}
-
-		/// ------------------------------------------------------------------------------------
-		/// <summary>
-		/// Enable the "Sort from end" menu command.
-		/// </summary>
-		/// <param name="commandObject">The command object.</param>
-		/// <param name="display">The display.</param>
-		/// <returns></returns>
-		/// ------------------------------------------------------------------------------------
-		public bool OnDisplaySortedByLength(object commandObject,
-			ref UIItemDisplayProperties display)
-		{
-			CheckDisposed();
-
-			int icol = -1;	// can't sort without a filter bar!
-			if (m_filterBar != null)
-				icol = m_icolCurrent - m_filterBar.ColumnOffset;
-			if (icol < 0)
-			{
-				display.Visible = false;	// should never reach here
-				display.Enabled = false;
-			}
-			else
-			{
-				bool fCanSortByLength = XmlUtils.GetOptionalBooleanAttributeValue(
-					ColumnSpecs[icol] as XmlElement, "cansortbylength", false);
-				display.Visible = fCanSortByLength;
-				display.Enabled = fCanSortByLength;
-				display.Checked = CurrentColumnSortedByLength;
-			}
-			return true;
-		}
-
-		private RecordSorter GetCurrentColumnSorter()
-		{
-			return GetColumnSorter(m_icolCurrent);
-		}
-
 		private RecordSorter GetColumnSorter(int icol)
 		{
 			if (m_filterBar == null)
@@ -3248,33 +3186,6 @@ namespace SIL.FieldWorks.Common.Controls
 			if (fsi == null)
 				return null;			// Should not happen.
 			return fsi.Sorter;
-		}
-
-		/// <summary>
-		/// Receives the broadcast message "PropertyChanged".  This message results from left clicking
-		/// in the context menu generated by a right mouse button click in the column headers.
-		/// </summary>
-		public virtual void OnPropertyChanged(string name)
-		{
-			CheckDisposed();
-
-			if(m_filterBar == null || Sorter == null)
-				return;
-
-			// TODO: REVISIT: If more than one BrowseViewer gets this message, how do
-			// we know which one should handle it?  Can't we handle this some other way?
-			switch(name)
-			{
-				default:
-					return;
-				case "SortedFromEnd":
-					CurrentColumnSortedFromEnd = !CurrentColumnSortedFromEnd;
-					break;
-				case "SortedByLength":
-					CurrentColumnSortedByLength = !CurrentColumnSortedByLength;
-					break;
-			}
-			SetAndRaiseSorter(Sorter, true);
 		}
 
 		#region IxCoreColleague Members

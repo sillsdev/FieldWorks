@@ -244,6 +244,42 @@ namespace SIL.FieldWorks.Common.FwAvalonia.Detail
 			return dots;
 		}
 
+		/// <summary>
+		/// The dropdown arrow a chooser row draws after its value, standing in for the WinForms
+		/// combo box's arrow. It is drawn only, never hit-tested, so a click on it lands on the
+		/// row and opens the row's picker. One small-glyph box wide, in the muted affordance hue.
+		/// </summary>
+		internal static Control CreateDropdownArrow()
+			=> new Avalonia.Controls.Shapes.Path
+			{
+				Data = CreateDropdownArrowGeometry(FwAvaloniaDensity.IconGlyphSize),
+				Fill = FwAvaloniaDensity.WsAbbrevBrush,
+				Width = FwAvaloniaDensity.IconGlyphSize,
+				Height = FwAvaloniaDensity.IconGlyphSize,
+				Stretch = Stretch.None,
+				IsHitTestVisible = false,
+				VerticalAlignment = VerticalAlignment.Center
+			};
+
+		// A downward triangle centred in a box of the given size. Drawn unstretched: Uniform
+		// stretch would widen it to the full box, twice the WinForms combo arrow.
+		private static Geometry CreateDropdownArrowGeometry(double box)
+		{
+			const double left = 0.2, right = 0.8, top = 0.38, tip = 0.68;
+			var triangle = new PathFigure
+			{
+				StartPoint = new Point(box * left, box * top),
+				IsClosed = true,
+				IsFilled = true,
+				Segments = new PathSegments
+				{
+					new LineSegment { Point = new Point(box * right, box * top) },
+					new LineSegment { Point = new Point(box * (left + right) / 2, box * tip) }
+				}
+			};
+			return new PathGeometry { Figures = new PathFigures { triangle } };
+		}
+
 		/// <summary>The gear icon itself, for hosts that carry it inside their own click surface.</summary>
 		internal static Control CreateGearIcon()
 			=> new Avalonia.Controls.Shapes.Path

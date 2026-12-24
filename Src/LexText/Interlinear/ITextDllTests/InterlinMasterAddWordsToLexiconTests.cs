@@ -151,7 +151,7 @@ namespace SIL.FieldWorks.IText
 		/// A main window as far as the property table and Pub/Sub can tell; a Form because the
 		/// view looks for its style sheet on one.
 		/// </summary>
-		private sealed class StubWindow : Form, IxWindow
+		internal sealed class StubWindow : Form, IxWindow
 		{
 			public Mediator Mediator => null;
 			public PropertyTable PropTable => null;
@@ -164,7 +164,7 @@ namespace SIL.FieldWorks.IText
 		/// <summary>
 		/// An InterlinMaster on a test clerk whose current text is <paramref name="stText"/>.
 		/// </summary>
-		private sealed class TestInterlinMaster : InterlinMaster
+		internal sealed class TestInterlinMaster : InterlinMaster
 		{
 			private readonly IStText m_stText;
 
@@ -204,6 +204,19 @@ namespace SIL.FieldWorks.IText
 				document.PropertyTable = m_propertyTable;
 				document.Vc = new InterlinDocForAnalysisVc(Cache);
 				return document.SetupLineChoices("TestLines_" + documentName, "OldTestLines_" + documentName, mode);
+			}
+
+			/// <summary>
+			/// Puts the current text in the Baseline pane, as showing its tab does, and
+			/// returns the pane.
+			/// </summary>
+			internal RawTextPane ShowTextInBaseline()
+			{
+				var pane = Descendants(this).OfType<RawTextPane>().Single();
+				pane.Cache = Cache;
+				pane.Init(m_mediator, m_propertyTable, m_configurationParameters);
+				pane.SetRoot(m_stText.Hvo);
+				return pane;
 			}
 
 			private static IEnumerable<Control> Descendants(Control parent)

@@ -13,6 +13,7 @@ using SIL.LCModel.Core.Text;
 using SIL.LCModel.Core.WritingSystems;
 using SIL.LCModel.DomainServices;
 using SIL.LCModel.Infrastructure;
+using SIL.WritingSystems;
 
 namespace SIL.FieldWorks.XWorks
 {
@@ -105,8 +106,10 @@ namespace SIL.FieldWorks.XWorks
 
 				var restricted = ComposedFormRow(RestrictFormRowTo(form, offered.Id), null);
 
-				Assert.That(restricted.Values.Select(v => v.WsTag), Is.EqualTo(new[] { offered.Id }),
-					"the row shows exactly the writing system chosen, not every writing system");
+				// The default vernacular holds the form "casa", so it stays beside the choice.
+				Assert.That(restricted.Values.Select(v => v.WsTag),
+					Is.EqualTo(new[] { DefaultVernacularId, offered.Id }),
+					"the row shows the writing system chosen plus the one holding data, not every one");
 
 				// Show all right now reveals every OPTION, unchecked ones included.
 				var templateId = ViewDefinitionOverrideEditor.StripRuntimeSuffix(form.StableId);
@@ -122,6 +125,149 @@ namespace SIL.FieldWorks.XWorks
 					Cache.ServiceLocator.WritingSystems.VernacularWritingSystems.Remove(offered));
 			}
 		}
+
+		// LT-22777: a stored selection governs only empty alternatives. Fixture data: the
+		// default vernacular holds "casa"; the two added writing systems are empty.
+		[Test]
+		public void PerFieldWs_KeepsAnUnchosenAlternativeThatHoldsData_InOptionOrder()
+		{
+			CoreWritingSystemDefinition empty = null;
+			CoreWritingSystemDefinition chosen = null;
+			NonUndoableUnitOfWorkHelper.Do(Cache.ActionHandlerAccessor, () =>
+			{
+				var manager = Cache.ServiceLocator.WritingSystemManager;
+				manager.GetOrSet("es", out empty);
+				manager.GetOrSet("de", out chosen);
+				Cache.ServiceLocator.WritingSystems.AddToCurrentVernacularWritingSystems(empty);
+				Cache.ServiceLocator.WritingSystems.AddToCurrentVernacularWritingSystems(chosen);
+			});
+			try
+			{
+				var form = ComposedFormRow(null, null);
+				Assume.That(form.Values.Select(v => v.WsTag),
+					Is.SupersetOf(new[] { DefaultVernacularId, empty.Id, chosen.Id }),
+					"precondition: the unrestricted row shows all three vernaculars");
+
+				var restricted = ComposedFormRow(RestrictFormRowTo(form, chosen.Id), null);
+
+				Assert.That(restricted.Values.Select(v => v.WsTag),
+					Is.EqualTo(new[] { DefaultVernacularId, chosen.Id }),
+					"the unchosen alternative holding data stays, in option order; the empty one goes");
+			}
+			finally
+			{
+				NonUndoableUnitOfWorkHelper.Do(Cache.ActionHandlerAccessor, () =>
+				{
+					Cache.ServiceLocator.WritingSystems.CurrentVernacularWritingSystems.Remove(empty);
+					Cache.ServiceLocator.WritingSystems.CurrentVernacularWritingSystems.Remove(chosen);
+				});
+			}
+		}
+
+		// LT-22777: clearing a writing system's checkbox in Set Up Writing Systems hides only
+		// the empty alternatives in it.
+		[Test]
+		public void ProjectUntickedWs_KeepsAnAlternativeThatHoldsData()
+		{
+			CoreWritingSystemDefinition withData = null;
+			CoreWritingSystemDefinition empty = null;
+			NonUndoableUnitOfWorkHelper.Do(Cache.ActionHandlerAccessor, () =>
+			{
+				var manager = Cache.ServiceLocator.WritingSystemManager;
+				manager.GetOrSet("es", out withData);
+				manager.GetOrSet("de", out empty);
+				Cache.ServiceLocator.WritingSystems.VernacularWritingSystems.Add(withData);
+				Cache.ServiceLocator.WritingSystems.VernacularWritingSystems.Add(empty);
+				m_entry.LexemeFormOA.Form.set_String(withData.Handle,
+					TsStringUtils.MakeString("casa-es", withData.Handle));
+			});
+			try
+			{
+				var tags = ComposedFormRow(null, null).Values.Select(v => v.WsTag).ToList();
+
+				Assert.That(tags, Does.Contain(withData.Id),
+					"an unticked writing system holding data still shows");
+				Assert.That(tags, Does.Not.Contain(empty.Id),
+					"an unticked writing system with no data stays hidden");
+			}
+			finally
+			{
+				NonUndoableUnitOfWorkHelper.Do(Cache.ActionHandlerAccessor, () =>
+				{
+					Cache.ServiceLocator.WritingSystems.VernacularWritingSystems.Remove(withData);
+					Cache.ServiceLocator.WritingSystems.VernacularWritingSystems.Remove(empty);
+				});
+			}
+		}
+
+		// LT-22777: a Pronunciation row offers every vernacular on request. One outside its own
+		// set shows when it holds text or a recording, with no stored selection.
+		[Test]
+		public void PronunciationRow_ShowsAnOfferedVernacularThatHoldsData()
+		{
+			CoreWritingSystemDefinition withText = null;
+			CoreWritingSystemDefinition audio = null;
+			CoreWritingSystemDefinition empty = null;
+			ILexPronunciation pronunciation = null;
+			NonUndoableUnitOfWorkHelper.Do(Cache.ActionHandlerAccessor, () =>
+			{
+				var manager = Cache.ServiceLocator.WritingSystemManager;
+				manager.GetOrSet("es", out withText);
+				manager.GetOrSet("de", out empty);
+				audio = manager.Create(withText.Language, WellKnownSubtags.AudioScript, null,
+					new VariantSubtag[] { WellKnownSubtags.AudioPrivateUse });
+				audio.IsVoice = true;
+				manager.Set(audio);
+				foreach (var ws in new[] { withText, audio, empty })
+					Cache.ServiceLocator.WritingSystems.AddToCurrentVernacularWritingSystems(ws);
+				pronunciation = Cache.ServiceLocator.GetInstance<ILexPronunciationFactory>().Create();
+				m_entry.PronunciationsOS.Add(pronunciation);
+			});
+			try
+			{
+				Assume.That(PronunciationRow(pronunciation).Values.Select(v => v.WsTag),
+					Has.None.AnyOf(withText.Id, audio.Id, empty.Id),
+					"precondition: the offered vernaculars are not shown while they are empty");
+
+				NonUndoableUnitOfWorkHelper.Do(Cache.ActionHandlerAccessor, () =>
+				{
+					pronunciation.Form.set_String(withText.Handle,
+						TsStringUtils.MakeString("kasa", withText.Handle));
+					pronunciation.Form.set_String(audio.Handle,
+						TsStringUtils.MakeString("casa.wav", audio.Handle));
+				});
+				var values = PronunciationRow(pronunciation).Values;
+
+				Assert.That(values.Select(v => v.WsTag), Does.Contain(withText.Id),
+					"an offered vernacular holding text shows");
+				Assert.That(values.Select(v => v.WsTag), Does.Not.Contain(empty.Id),
+					"an offered vernacular with no data stays hidden");
+				var recording = values.Single(v => v.WsTag == audio.Id);
+				Assert.That(recording.IsAudio, Is.True,
+					"a recording shown because it holds data still renders as audio");
+				Assert.That(recording.Value, Is.EqualTo("casa.wav"));
+			}
+			finally
+			{
+				NonUndoableUnitOfWorkHelper.Do(Cache.ActionHandlerAccessor, () =>
+				{
+					var wss = Cache.ServiceLocator.WritingSystems;
+					foreach (var ws in new[] { withText, audio, empty })
+					{
+						wss.CurrentVernacularWritingSystems.Remove(ws);
+						wss.VernacularWritingSystems.Remove(ws);
+					}
+				});
+			}
+		}
+
+		// The composed Pronunciation row of the given pronunciation, with nothing stored.
+		private DetailField PronunciationRow(ILexPronunciation pronunciation)
+			=> DetailComposer.Compose(m_entry, Cache).Model.Fields.Single(f => f.Field == "Form"
+				&& f.Kind == DetailFieldKind.Text && f.ObjectHvo == pronunciation.Hvo);
+
+		private string DefaultVernacularId
+			=> Cache.ServiceLocator.WritingSystems.DefaultVernacularWritingSystem.Id;
 
 		[Test]
 		public void PerFieldWs_WithNothingStored_ShowsWhatItAlwaysShowed()

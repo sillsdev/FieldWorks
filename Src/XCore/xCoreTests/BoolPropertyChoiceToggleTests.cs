@@ -20,12 +20,13 @@ namespace XCore
 	public class BoolPropertyChoiceToggleTests
 	{
 		private const string ToolProperty = PropertyConstants.ShowHiddenFieldsSpecificPrefix + "someTool";
-		private const string OtherProperty = "SortedByLength";
+		private const string OtherProperty = "toggledThing";
 
 		private static readonly string[] s_properties =
 		{
 			ToolProperty, PropertyConstants.ShowHiddenFields, PropertyConstants.ITexts_AddWordsToLexicon,
-			PropertyConstants.ShowFailingItems_lexiconClassifiedDictionary, OtherProperty
+			PropertyConstants.ShowFailingItems_lexiconClassifiedDictionary, PropertyConstants.ShowInvisibleSpaces,
+			PropertyConstants.ClickInvisibleSpace, OtherProperty
 		};
 
 		private Mediator m_mediator;
@@ -100,6 +101,8 @@ namespace XCore
 
 		[TestCase(PropertyConstants.ITexts_AddWordsToLexicon)]
 		[TestCase(PropertyConstants.ShowFailingItems_lexiconClassifiedDictionary)]
+		[TestCase(PropertyConstants.ShowInvisibleSpaces)]
+		[TestCase(PropertyConstants.ClickInvisibleSpace)]
 		public void Toggle_OfAViewSetting_PublishesEachNewValueInItsOwnWindow(string property)
 		{
 			var choice = MakeChoice(property, "settingsGroup=\"local\"");

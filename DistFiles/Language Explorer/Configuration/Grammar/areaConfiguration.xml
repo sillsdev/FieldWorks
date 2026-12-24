@@ -430,6 +430,7 @@
 						class="SIL.FieldWorks.XWorks.MorphologyEditor.NaturalClassRecordClerk"/>
 					<recordList owner="MorphologicalData" property="NaturalClasses">
 					  <dynamicloaderinfo assemblyPath="MorphologyEditorDll.dll" class="SIL.FieldWorks.XWorks.MorphologyEditor.NaturalClassRecordList"/>
+					  <decoratorClass assemblyPath="MorphologyEditorDll.dll" class="SIL.FieldWorks.XWorks.MorphologyEditor.NaturalClassUsageDecorator"/>
 					</recordList>
 				</clerk>
 				<clerk id="environments">

@@ -39,6 +39,10 @@ namespace SIL.FieldWorks.IText
 				Subscriber.Unsubscribe(EventConstants.PrepareToRefresh, PrepareToRefresh);
 				Subscriber.Unsubscribe(PropertyConstants.PropertyChanged(PropertyConstants.ITexts_AddWordsToLexicon),
 					AddWordsToLexiconChanged);
+				Subscriber.Unsubscribe(PropertyConstants.PropertyChanged(PropertyConstants.ShowInvisibleSpaces),
+					m_rtPane.ShowInvisibleSpacesChanged);
+				Subscriber.Unsubscribe(PropertyConstants.PropertyChanged(PropertyConstants.ClickInvisibleSpace),
+					m_rtPane.ClickInvisibleSpaceChanged);
 
 				//SuspendLayout();	// don't want do trigger OnLayout() when removing controls!
 				//DestroyTitleContentsPane();

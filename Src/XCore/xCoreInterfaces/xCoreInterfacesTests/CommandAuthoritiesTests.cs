@@ -129,8 +129,77 @@ namespace XCore
 			Assert.That(m_propertyTable.GetBoolProperty("TestBool", false), Is.True, "the item flipped the property");
 		}
 
+		[Test]
+		public void ACommandInAMenuRaisedOnATarget_IsShownAndRunByTheTargetsAuthority()
+		{
+			var windowAuthority = new FakeAuthority { Answers = true, Enabled = false };
+			CommandAuthorities.Register(m_propertyTable, windowAuthority);
+			var targetAuthority = new FakeAuthority { Answers = true, Enabled = true };
+			var choice = CommandItemIn(SubmenuOfMenuRaisedOnTarget(targetAuthority));
+
+			var display = choice.GetDisplayProperties();
+			choice.OnClick(null, null);
+
+			Assert.That(display.Enabled, Is.True, "the target's authority answers, not the window's");
+			Assert.That(targetAuthority.Executed, Is.EqualTo(1));
+			Assert.That(windowAuthority.Executed, Is.EqualTo(0));
+			Assert.That(m_spy.Messages, Is.Empty);
+		}
+
+		[Test]
+		public void ABoolPropertyInAMenuRaisedOnATarget_IsShownAndToggledByTheTargetsAuthority()
+		{
+			var windowAuthority = new FakeAuthority { Answers = true, Enabled = false };
+			CommandAuthorities.Register(m_propertyTable, windowAuthority);
+			var targetAuthority = new FakeAuthority { Answers = true, Enabled = true, Checked = true };
+			var choice = ChoiceBase.Make(m_mediator, m_propertyTable, Node("<item label='Toggle' boolProperty='TestBool'/>"), null,
+				SubmenuOfMenuRaisedOnTarget(targetAuthority));
+
+			var display = choice.GetDisplayProperties();
+			choice.OnClick(null, null);
+
+			Assert.That(display.Enabled, Is.True, "the target's authority answers, not the window's");
+			Assert.That(display.Checked, Is.True);
+			Assert.That(targetAuthority.Toggled, Is.EqualTo(1));
+			Assert.That(windowAuthority.Toggled, Is.EqualTo(0));
+			Assert.That(m_propertyTable.GetBoolProperty("TestBool", false), Is.False, "the authority toggled it, not the item");
+			Assert.That(m_spy.Messages, Is.Empty);
+		}
+
+		[Test]
+		public void ACommandTheTargetsAuthorityDeclines_GoesToTheMediator()
+		{
+			var windowAuthority = new FakeAuthority { Answers = true };
+			CommandAuthorities.Register(m_propertyTable, windowAuthority);
+			var choice = CommandItemIn(SubmenuOfMenuRaisedOnTarget(new FakeAuthority { Answers = false }));
+
+			choice.GetDisplayProperties();
+			choice.OnClick(null, null);
+
+			Assert.That(m_spy.Messages, Is.EqualTo(new[] { "DisplayTestMessage", "TestMessage" }));
+			Assert.That(windowAuthority.Executed, Is.EqualTo(0), "the window's authorities are not asked");
+		}
+
 		private UIItemDisplayProperties Display()
 			=> CommandChoice.QueryDisplayProperties(m_mediator, m_propertyTable, m_command, false, "Test");
+
+		// A submenu of a menu raised on a target that answers its items with targetAuthority.
+		private ChoiceGroup SubmenuOfMenuRaisedOnTarget(ICommandAuthority targetAuthority)
+		{
+			var menu = new ChoiceGroup(m_mediator, m_propertyTable, null, Node("<menu id='mnuTest'/>"), null)
+			{
+				IsRaisedOnTarget = true,
+				TargetAuthority = targetAuthority
+			};
+			return new ChoiceGroup(m_mediator, m_propertyTable, null, Node("<menu id='mnuTestSub'/>"), menu);
+		}
+
+		// An item finds its command in the mediator's command set.
+		private ChoiceBase CommandItemIn(ChoiceGroup menu)
+		{
+			m_mediator.Initialize(new CommandSet(m_mediator) { { m_command.Id, m_command } });
+			return ChoiceBase.Make(m_mediator, m_propertyTable, Node("<item command='CmdTest'/>"), null, menu);
+		}
 
 		private static XmlNode Node(string xml)
 		{

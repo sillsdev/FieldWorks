@@ -247,6 +247,9 @@
 		<command id="CmdAlwaysVisible" label="Always visible" message="ShowFieldAlwaysVisible"/>
 		<command id="CmdIfData" label="Normally hidden, unless non-empty" message="ShowFieldIfData"/>
 		<command id="CmdNormallyHidden" label="Normally hidden" message="ShowFieldNormallyHidden"/>
+		<!-- These are on the menu of a list's column header. -->
+		<command id="CmdSortedFromEnd" label="Sorted From End" message="SortedFromEnd"/>
+		<command id="CmdSortedByLength" label="Sorted By Length" message="SortedByLength"/>
 		<!-- Add commands from included files and possible extensions to the main application.. -->
 		<include path="CommonDataTreeInclude.xml" query="root/commands/*"/>
 		<include path="Lexicon/areaConfiguration.xml" query="root/commands/*"/>
@@ -721,8 +724,8 @@
 			<item command="CmdAlphabeticalOrder"/>
 		</menu>
 		<menu id="mnuBrowseHeader">
-			<item label="Sorted From End" boolProperty="SortedFromEnd"/>
-			<item label="Sorted By Length" boolProperty="SortedByLength"/>
+			<item command="CmdSortedFromEnd"/>
+			<item command="CmdSortedByLength"/>
 		</menu>
 		<menu id="PaneBar-ReversalIndicesMenu">
 			<menu id="ReversalIndexPaneMenu" icon="MenuWidget" alignment="right">
@@ -958,9 +961,6 @@ I (RandyR) brought them into this file, just to keep track of them for the time 
 		<!-- simple string properties can be set like this: <property name ="UserName" value="Leroy"/> -->
 		<!-- increment this to make toolbar layouts revert to default -->
 		<property name="CurrentToolbarVersion" value="1"/>
-		<!-- set these properties so they don't get set the first time they're accessed in a menu. (cf. LT-2789) -->
-		<property name="SortedFromEnd" bool="false" persist="true" settingsGroup="local"/>
-		<property name="SortedByLength" bool="false" persist="true" settingsGroup="local"/>
 		<!-- Properties that should never persist -->
 		<property name="SuspendLoadListUntilOnChangeFilter" value="" persist="false" settingsGroup="local"/>
 		<property name="SuspendLoadingRecordUntilOnJumpToRecord" value="" persist="false" settingsGroup="local"/>

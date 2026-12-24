@@ -1072,6 +1072,7 @@ namespace SIL.FieldWorks.FwCoreDlgs
 		/// </summary>
 		/// ------------------------------------------------------------------------------------
 		[Test]
+		[Category("DesktopRequired")]
 		public void ApplyWS_ToEmptyTextBox()
 		{
 			m_dlg.SetDialogValues(Cache, m_vwPattern, m_vwRootsite, false, false,

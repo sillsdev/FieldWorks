@@ -18,6 +18,7 @@ using SIL.LCModel;
 using SIL.LCModel.Core.Cellar;
 using SIL.LCModel.Core.KernelInterfaces;
 using SIL.LCModel.Core.Text;
+using SIL.LCModel.DomainImpl;
 using SIL.LCModel.DomainServices;
 using SIL.TestUtilities;
 // ReSharper disable StringLiteralTypo
@@ -51,6 +52,7 @@ namespace SIL.FieldWorks.XWorks
 		private const string LetterHeadingDisplayName = "Letter Heading";
 		private const string RtlVernacularWs = "he";
 		private const string RtlAnalysisWs = "ar";
+		private const string UnlistedWs = "pt";
 
 		/// <summary>The XML parts of a saved .docx file.</summary>
 		private sealed class SavedDocx
@@ -84,14 +86,15 @@ namespace SIL.FieldWorks.XWorks
 			}
 
 			/// <summary>The field instructions in the header part a section refers to by
-			/// relationship id.</summary>
+			/// relationship id, in order, however each field is written.</summary>
 			public string[] HeaderFieldInstructions(string relationshipId)
 			{
 				var target = Value(DocumentRelationships, $"/rel:Relationships/rel:Relationship[@Id='{relationshipId}']/@Target");
 				var header = Headers[target.Substring(target.LastIndexOf('/') + 1)];
 				Assert.That(Value(header, "/w:hdr/w:p/w:pPr/w:pStyle/@w:val"), Is.EqualTo("Header"));
 				Assert.That(Count(header, "/w:hdr/w:p/w:r/w:tab"), Is.EqualTo(1));
-				return Values(header, "/w:hdr/w:p/w:fldSimple/@w:instr");
+				return Values(header, "/w:hdr/w:p/w:fldSimple/@w:instr | /w:hdr/w:p/w:r/w:instrText")
+					.Select(instruction => instruction.Trim()).ToArray();
 			}
 		}
 
@@ -262,12 +265,12 @@ namespace SIL.FieldWorks.XWorks
 
 		/// <summary>
 		/// A dictionary configuration with a headword, numbered senses in paragraphs, bulleted
-		/// subsenses in paragraphs, and optionally pictures and a node between the headword and
+		/// subsenses in paragraphs, and optionally pictures and nodes between the headword and
 		/// the senses.
 		/// </summary>
 		private static DictionaryConfigurationModel CreateDocumentConfiguration(string headwordWs, string glossWs,
 			string entryStyle, string entryLabel, bool withPictures = false,
-			ConfigurableDictionaryNode afterHeadword = null)
+			params ConfigurableDictionaryNode[] afterHeadword)
 		{
 			var headwordNode = new ConfigurableDictionaryNode
 			{
@@ -306,8 +309,7 @@ namespace SIL.FieldWorks.XWorks
 				Label = DocSenseDisplayName
 			};
 			var children = new List<ConfigurableDictionaryNode> { headwordNode };
-			if (afterHeadword != null)
-				children.Add(afterHeadword);
+			children.AddRange(afterHeadword);
 			children.Add(sensesNode);
 			if (withPictures)
 			{
@@ -506,14 +508,28 @@ namespace SIL.FieldWorks.XWorks
 		/// <summary>
 		/// Asserts that the even page header has the first guideword then the page
 		/// number, and the odd page header has the page number then the last guideword.
+		/// A right-to-left guideword is a field of three runs, each marked right-to-left.
+		/// Any other field is one element, and nothing else in a header is marked.
 		/// </summary>
-		private static void AssertPageHeaders(SavedDocx docx, string guidewordStyle)
+		private static void AssertPageHeaders(SavedDocx docx, string guidewordStyle, bool rightToLeftGuideword = false)
 		{
 			Assert.That(docx.Headers.Count, Is.EqualTo(2));
 			Assert.That(docx.HeaderFieldInstructions("EvenPages"),
 				Is.EqualTo(new[] { $"STYLEREF \"{guidewordStyle}\" \\* MERGEFORMAT", "PAGE" }));
 			Assert.That(docx.HeaderFieldInstructions("OddPages"),
 				Is.EqualTo(new[] { "PAGE", $"STYLEREF \"{guidewordStyle}\" \\l \\* MERGEFORMAT" }));
+			// The run that begins the field, then the run with its instruction, then the run
+			// that ends it.
+			const string markedRun = "[self::w:r][w:rPr/w:rtl]";
+			const string markedField = "/w:hdr/w:p/w:r[w:rPr/w:rtl][w:fldChar/@w:fldCharType='begin']" +
+				"/following-sibling::*[1]" + markedRun + "[w:instrText]" +
+				"/following-sibling::*[1]" + markedRun + "[w:fldChar/@w:fldCharType='end']";
+			foreach (var header in docx.Headers.Values)
+			{
+				Assert.That(docx.Count(header, markedField), Is.EqualTo(rightToLeftGuideword ? 1 : 0));
+				Assert.That(docx.Count(header, "//w:rtl"), Is.EqualTo(rightToLeftGuideword ? 3 : 0));
+				Assert.That(docx.Count(header, "/w:hdr/w:p/w:fldSimple"), Is.EqualTo(rightToLeftGuideword ? 1 : 2));
+			}
 		}
 
 		[Test]
@@ -685,7 +701,7 @@ namespace SIL.FieldWorks.XWorks
 					After = "."
 				};
 				var configuration = CreateDocumentConfiguration("fr", "en", DocEntryStyleName, DocEntryDisplayName,
-					afterHeadword: tableNode);
+					false, tableNode);
 				docx = SaveAndReadDocx(new ICmObject[] { abri }, configuration);
 			}
 
@@ -698,8 +714,11 @@ namespace SIL.FieldWorks.XWorks
 			Assert.That(docx.Count(docx.Document, table + "/w:tblGrid/w:gridCol"), Is.EqualTo(2));
 			Assert.That(docx.Count(docx.Document, table + "/w:tblGrid/w:gridCol/@*"), Is.EqualTo(0));
 			Assert.That(docx.Count(docx.Document, table + "/w:tr"), Is.EqualTo(3));
-			Assert.That(docx.Values(docx.Document, table + "/w:tr/w:tc/w:p/w:r[w:rPr/w:b]/w:t"),
+			// A heading cell is bold for complex scripts as well, so it stays bold when its
+			// run is marked right-to-left.
+			Assert.That(docx.Values(docx.Document, table + "/w:tr/w:tc/w:p/w:r[w:rPr[w:b and w:bCs]]/w:t"),
 				Is.EqualTo(new[] { "one", "many" }));
+			Assert.That(docx.Count(docx.Document, table + "//w:b"), Is.EqualTo(2));
 
 			// The paragraph after the table has the entry style without its hanging indent.
 			const string continueStyle = DocEntryDisplayName + "-Continue";
@@ -710,30 +729,197 @@ namespace SIL.FieldWorks.XWorks
 			Assert.That(docx.Count(docx.Styles, properties + "/w:ind/@*"), Is.EqualTo(2));
 		}
 
+		/// <summary>
+		/// The styled paragraphs and the tables of the body, in order: a paragraph as its
+		/// style and the text of its own runs, a table as "table".
+		/// </summary>
+		private static string[] BodyOutline(SavedDocx docx)
+		{
+			return docx.Document.SelectNodes("/w:document/w:body/w:p[w:pPr/w:pStyle] | /w:document/w:body/w:tbl", docx.Ns)
+				.Cast<XmlNode>().Select(block => block.LocalName == "tbl"
+					? "table"
+					: docx.Value(block, "w:pPr/w:pStyle/@w:val") + ": " + string.Concat(docx.Values(block, "w:r/w:t")))
+				.ToArray();
+		}
+
+		/// <summary>
+		/// Saves a dictionary of the one entry, with a group displayed in a paragraph between
+		/// the headword and the senses. The group holds the entry's literal meaning, then the
+		/// given nodes, then its bibliography.
+		/// </summary>
+		private SavedDocx SaveDictionaryWithParagraphGroup(ILexEntry entry, params ConfigurableDictionaryNode[] middleNodes)
+		{
+			EnsureDocumentTestStyles();
+			var wsEn = Cache.WritingSystemFactory.GetWsFromStr("en");
+			entry.LiteralMeaning.set_String(wsEn, TsStringUtils.MakeString("before", wsEn));
+			entry.Bibliography.set_String(wsEn, TsStringUtils.MakeString("after", wsEn));
+			var children = new List<ConfigurableDictionaryNode>
+			{
+				new ConfigurableDictionaryNode
+				{
+					FieldDescription = "LiteralMeaning",
+					DictionaryNodeOptions = ConfiguredXHTMLGeneratorTests.GetWsOptionsForLanguages(new[] { "en" }),
+					Label = "Literal Meaning"
+				}
+			};
+			children.AddRange(middleNodes);
+			children.Add(new ConfigurableDictionaryNode
+			{
+				FieldDescription = "Bibliography",
+				DictionaryNodeOptions = ConfiguredXHTMLGeneratorTests.GetWsOptionsForLanguages(new[] { "en" }),
+				Label = "Bibliography"
+			});
+			var groupNode = new ConfigurableDictionaryNode
+			{
+				FieldDescription = "DocGroup",
+				DictionaryNodeOptions = new DictionaryNodeGroupingOptions { DisplayEachInAParagraph = true },
+				Children = children,
+				StyleType = ConfigurableDictionaryNode.StyleTypes.Paragraph,
+				Style = DocEntryStyleName,
+				Label = "Doc Group"
+			};
+			var configuration = CreateDocumentConfiguration("fr", "en", DocEntryStyleName, DocEntryDisplayName,
+				false, groupNode);
+			return SaveAndReadDocx(new ICmObject[] { entry }, configuration);
+		}
+
 		[Test]
-		public void SavePublishedDocx_RightToLeftVernacular_MarksSectionsStylesAndVernacularRuns()
+		public void SavePublishedDocx_GroupInParagraph_HoldsItsInlineContent()
+		{
+			var docx = SaveDictionaryWithParagraphGroup(CreateEntryForDocument("abri", "fr", "shelter", "en"));
+
+			Assert.That(BodyOutline(docx), Is.EqualTo(new[]
+			{
+				"Letter Heading: A a", "Doc Entry: abri ", "[Doc Group]: beforeafter", "Doc Sense: shelter"
+			}));
+		}
+
+		[Test]
+		public void SavePublishedDocx_GroupInParagraphWithParagraphContent_PutsTheParagraphsAfterItsOwn()
+		{
+			var glossNode = new ConfigurableDictionaryNode
+			{
+				FieldDescription = "Gloss",
+				DictionaryNodeOptions = ConfiguredXHTMLGeneratorTests.GetWsOptionsForLanguages(new[] { "en" }),
+				Label = "Group Gloss"
+			};
+			var sensesNode = new ConfigurableDictionaryNode
+			{
+				FieldDescription = "SensesOS",
+				CSSClassNameOverride = "groupsenses",
+				DictionaryNodeOptions = new DictionaryNodeSenseOptions { DisplayEachSenseInAParagraph = true },
+				Children = new List<ConfigurableDictionaryNode> { glossNode },
+				StyleType = ConfigurableDictionaryNode.StyleTypes.Paragraph,
+				Style = DocSubSenseStyleName,
+				Label = "Group Senses"
+			};
+
+			var docx = SaveDictionaryWithParagraphGroup(CreateEntryForDocument("abri", "fr", "shelter", "en"), sensesNode);
+
+			// The group's paragraph ends before the sense paragraph, and the rest of the
+			// group goes on in a paragraph of the continuation style.
+			Assert.That(BodyOutline(docx), Is.EqualTo(new[]
+			{
+				"Letter Heading: A a", "Doc Entry: abri ", "[Doc Group]: before", "Group Senses: shelter",
+				"[Doc Group]-Continue: after", "Doc Sense: shelter"
+			}));
+			Assert.That(docx.Values(docx.Document, "//w:pStyle/@w:val").Distinct(),
+				Is.SubsetOf(docx.Values(docx.Styles, "/w:styles/w:style/@w:styleId")));
+		}
+
+		[Test]
+		public void SavePublishedDocx_GroupInParagraphWithTable_PutsTheTableAfterItsOwnParagraph()
+		{
+			var wsEn = Cache.WritingSystemFactory.GetWsFromStr("en");
+			const string tableFieldName = "Doc Group Table";
+			SavedDocx docx;
+			using (var tableField = new CustomFieldForTest(Cache, tableFieldName,
+				Cache.MetaDataCacheAccessor.GetClassId("LexEntry"), wsEn, CellarPropertyType.String, Guid.Empty))
+			{
+				var abri = CreateEntryForDocument("abri", "fr", "shelter", "en");
+				Cache.MainCacheAccessor.SetString(abri.Hvo, tableField.Flid,
+					TsStringUtils.MakeString(@"\tr \tc1 abri \tc2 abris", wsEn));
+				var tableNode = new ConfigurableDictionaryNode
+				{
+					FieldDescription = tableFieldName,
+					IsCustomField = true,
+					DictionaryNodeOptions = ConfiguredXHTMLGeneratorTests.GetWsOptionsForLanguages(new[] { "en" }),
+					Label = "Table"
+				};
+				docx = SaveDictionaryWithParagraphGroup(abri, tableNode);
+			}
+
+			Assert.That(BodyOutline(docx), Is.EqualTo(new[]
+			{
+				"Letter Heading: A a", "Doc Entry: abri ", "[Doc Group]: before", "table",
+				"[Doc Group]-Continue: after", "Doc Sense: shelter"
+			}));
+		}
+
+		[Test]
+		public void SavePublishedDocx_GroupInParagraphWithPicture_PutsThePictureFrameAfterItsOwnParagraph()
+		{
+			var bois = CreateEntryForDocument("bois", "fr", "wood", "en");
+			bois.SensesOS[0].PicturesOS.Add(ConfiguredXHTMLGeneratorTests.CreatePicture(Cache));
+			var picturesNode = new ConfigurableDictionaryNode
+			{
+				FieldDescription = "PicturesOfSenses",
+				CSSClassNameOverride = "Pictures",
+				DictionaryNodeOptions = new DictionaryNodePictureOptions { MaximumWidth = 1.5f, MaximumHeight = 1.0f },
+				Children = new List<ConfigurableDictionaryNode>
+				{
+					new ConfigurableDictionaryNode { FieldDescription = "PictureFileRA", CSSClassNameOverride = "picture" }
+				},
+				Label = "Pictures"
+			};
+
+			var docx = SaveDictionaryWithParagraphGroup(bois, picturesNode);
+
+			Assert.That(BodyOutline(docx), Is.EqualTo(new[]
+			{
+				"Letter Heading: B b", "Doc Entry: bois ", "[Doc Group]: before", "Pictureframe Textbox: ",
+				"[Doc Group]-Continue: after", "Doc Sense: wood"
+			}));
+			Assert.That(docx.Count(docx.Document, "//w:txbxContent//pic:pic"), Is.EqualTo(1));
+		}
+
+		/// <summary>The styles of the body runs marked right-to-left, in order.</summary>
+		private static string[] RightToLeftRunStyles(SavedDocx docx)
+		{
+			return docx.Values(docx.Document, "/w:document/w:body/w:p/w:r[w:rPr/w:rtl]/w:rPr/w:rStyle/@w:val");
+		}
+
+		/// <summary>
+		/// Saves a dictionary of two Hebrew headwords with English glosses. While it is saved,
+		/// Hebrew is right-to-left and is the default vernacular.
+		/// </summary>
+		private SavedDocx SaveRightToLeftVernacularDictionary(string entryStyle, string entryLabel)
 		{
 			EnsureDocumentTestStyles();
 			var wsHe = ConfiguredXHTMLGeneratorTests.EnsureWritingSystemSetup(Cache, RtlVernacularWs, true);
 			var hebrew = Cache.ServiceLocator.WritingSystemManager.Get(wsHe);
 			var wasRightToLeft = hebrew.RightToLeftScript;
 			var originalVernacular = Cache.ServiceLocator.WritingSystems.DefaultVernacularWritingSystem;
-			SavedDocx docx;
 			try
 			{
 				hebrew.RightToLeftScript = true;
 				Cache.ServiceLocator.WritingSystems.DefaultVernacularWritingSystem = hebrew;
 				var av = CreateEntryForDocument("אב", RtlVernacularWs, "father", "en");
 				var bayit = CreateEntryForDocument("בית", RtlVernacularWs, "house", "en");
-				var configuration = CreateDocumentConfiguration(RtlVernacularWs, "en", DocRtlEntryStyleName,
-					DocRtlEntryDisplayName);
-				docx = SaveAndReadDocx(new ICmObject[] { av, bayit }, configuration);
+				var configuration = CreateDocumentConfiguration(RtlVernacularWs, "en", entryStyle, entryLabel);
+				return SaveAndReadDocx(new ICmObject[] { av, bayit }, configuration);
 			}
 			finally
 			{
 				Cache.ServiceLocator.WritingSystems.DefaultVernacularWritingSystem = originalVernacular;
 				hebrew.RightToLeftScript = wasRightToLeft;
 			}
+		}
+
+		[Test]
+		public void SavePublishedDocx_RightToLeftVernacular_MarksSectionsStylesAndVernacularRuns()
+		{
+			var docx = SaveRightToLeftVernacularDictionary(DocRtlEntryStyleName, DocRtlEntryDisplayName);
 
 			Assert.That(BodyParagraphStyles(docx), Is.EqualTo(new[]
 			{
@@ -747,8 +933,7 @@ namespace SIL.FieldWorks.XWorks
 
 			// Every run in the right-to-left writing system is marked right-to-left, and
 			// no other run is.
-			const string rightToLeftRuns = "/w:document/w:body/w:p/w:r[w:rPr/w:rtl]";
-			Assert.That(docx.Values(docx.Document, rightToLeftRuns + "/w:rPr/w:rStyle/@w:val"), Is.EqualTo(new[]
+			Assert.That(RightToLeftRunStyles(docx), Is.EqualTo(new[]
 			{
 				"Letter Heading[lang=he]", "Headword[lang=he]", "Headword-Context[lang=he]",
 				"Letter Heading[lang=he]", "Headword[lang=he]", "Headword-Context[lang=he]"
@@ -762,11 +947,30 @@ namespace SIL.FieldWorks.XWorks
 
 			// Font, size, bold, and italic are each written for complex scripts as well.
 			AssertHeadwordRunProperties(docx, "Headword[lang=he]", "Ezra SIL", "32", true);
-			AssertPageHeaders(docx, "Headword[lang=he]");
+			AssertPageHeaders(docx, "Headword[lang=he]", true);
 		}
 
 		[Test]
-		public void SavePublishedDocx_RightToLeftAnalysisInLeftToRightDictionary_HasNoRightToLeftMarks()
+		public void SavePublishedDocx_RightToLeftVernacularInLeftToRightDictionary_MarksHeadwordsAndGuidewords()
+		{
+			var docx = SaveRightToLeftVernacularDictionary(DocEntryStyleName, DocEntryDisplayName);
+
+			Assert.That(LetterHeadings(docx), Is.EqualTo(new[] { "א", "ב" }));
+			Assert.That(RunTexts(docx, "Headword[lang=he]"), Is.EqualTo(new[] { "אב", "בית" }));
+			Assert.That(RunTexts(docx, "Headword-Context[lang=he]"), Is.EqualTo(new[] { " ", " " }));
+			AssertSections(docx, false, "1", "2", "1", "2");
+
+			// A headword is text in a right-to-left writing system, so its run is marked. A
+			// letter heading and the text after a headword are marked only when the entry
+			// style is right-to-left as well.
+			Assert.That(RightToLeftRunStyles(docx), Is.EqualTo(new[] { "Headword[lang=he]", "Headword[lang=he]" }));
+			Assert.That(docx.Count(docx.Document, "//w:rtl"), Is.EqualTo(2));
+			Assert.That(docx.Count(docx.Styles, "//w:bidi"), Is.EqualTo(0));
+			AssertPageHeaders(docx, "Headword[lang=he]", true);
+		}
+
+		[Test]
+		public void SavePublishedDocx_RightToLeftAnalysisInLeftToRightDictionary_MarksTheGlossRuns()
 		{
 			EnsureDocumentTestStyles();
 			var wsAr = ConfiguredXHTMLGeneratorTests.EnsureWritingSystemSetup(Cache, RtlAnalysisWs, false);
@@ -791,14 +995,352 @@ namespace SIL.FieldWorks.XWorks
 			Assert.That(RunTexts(docx, "Gloss[lang=ar]"), Is.EqualTo(new[] { "مأوى", "خشب" }));
 			AssertSections(docx, false, "1", "2", "1", "2");
 
-			// Runs are marked right-to-left only when the entry style is right-to-left.
-			// Here it is left-to-right, so the right-to-left glosses carry no mark.
-			Assert.That(docx.Count(docx.Document, "//w:rtl"), Is.EqualTo(0));
+			// A gloss is text in a right-to-left writing system, so its run is marked though
+			// the entry style is left-to-right. No other run, style or paragraph is marked.
+			Assert.That(RightToLeftRunStyles(docx), Is.EqualTo(new[] { "Gloss[lang=ar]", "Gloss[lang=ar]" }));
+			Assert.That(docx.Count(docx.Document, "//w:rtl"), Is.EqualTo(2));
 			Assert.That(docx.Count(docx.Styles, "//w:bidi"), Is.EqualTo(0));
 			Assert.That(docx.Count(docx.Styles, "//w:rtl"), Is.EqualTo(0));
 
 			// The gloss style still has its complex-script size and italic properties.
 			AssertGlossRunProperties(docx, "Gloss[lang=ar]");
+			AssertPageHeaders(docx, "Headword[lang=fr]");
+		}
+
+		/// <summary>
+		/// Makes a string of three runs. The first and last are in one writing system, and the
+		/// middle one is in another and has a character style.
+		/// </summary>
+		private static ITsString MakeStringWithStyledMiddleRun(string first, string middle, string last, int outerWs,
+			int middleWs)
+		{
+			var builder = TsStringUtils.MakeIncStrBldr();
+			builder.SetIntPropValues((int)FwTextPropType.ktptWs, (int)FwTextPropVar.ktpvDefault, outerWs);
+			builder.Append(first);
+			builder.SetIntPropValues((int)FwTextPropType.ktptWs, (int)FwTextPropVar.ktpvDefault, middleWs);
+			builder.SetStrPropValue((int)FwTextPropType.ktptNamedStyle, DocGlossStyleName);
+			builder.Append(middle);
+			builder.SetIntPropValues((int)FwTextPropType.ktptWs, (int)FwTextPropVar.ktpvDefault, outerWs);
+			builder.SetStrPropValue((int)FwTextPropType.ktptNamedStyle, null);
+			builder.Append(last);
+			return builder.GetString();
+		}
+
+		/// <summary>
+		/// Saves one entry that has a bibliography in Hebrew and in English, and its date in
+		/// the Hebrew writing system. The Hebrew bibliography has an English run in the middle
+		/// and the English one a Hebrew run. Hebrew is right-to-left while it is saved.
+		/// </summary>
+		private SavedDocx SaveDictionaryWithMixedDirectionStrings(string entryStyle, string entryLabel)
+		{
+			EnsureDocumentTestStyles();
+			var wsEn = Cache.WritingSystemFactory.GetWsFromStr("en");
+			var wsHe = ConfiguredXHTMLGeneratorTests.EnsureWritingSystemSetup(Cache, RtlVernacularWs, true);
+			var hebrew = Cache.ServiceLocator.WritingSystemManager.Get(wsHe);
+			var wasRightToLeft = hebrew.RightToLeftScript;
+			try
+			{
+				hebrew.RightToLeftScript = true;
+				var abri = CreateEntryForDocument("abri", "fr", "shelter", "en");
+				abri.Bibliography.set_String(wsHe, MakeStringWithStyledMiddleRun("דוד", " et ", "דניאל", wsHe, wsEn));
+				abri.Bibliography.set_String(wsEn, MakeStringWithStyledMiddleRun("see ", "שלום", " too", wsEn, wsHe));
+				var bibliographyNode = new ConfigurableDictionaryNode
+				{
+					FieldDescription = "Bibliography",
+					DictionaryNodeOptions = ConfiguredXHTMLGeneratorTests.GetWsOptionsForLanguages(new[] { RtlVernacularWs, "en" }),
+					Label = "Bibliography"
+				};
+				var dateNode = new ConfigurableDictionaryNode
+				{
+					FieldDescription = "DateModified",
+					DictionaryNodeOptions = ConfiguredXHTMLGeneratorTests.GetWsOptionsForLanguages(new[] { RtlVernacularWs }),
+					Label = "Date Modified"
+				};
+				var configuration = CreateDocumentConfiguration("fr", "en", entryStyle, entryLabel, false,
+					bibliographyNode, dateNode);
+				return SaveAndReadDocx(new ICmObject[] { abri }, configuration);
+			}
+			finally
+			{
+				hebrew.RightToLeftScript = wasRightToLeft;
+			}
+		}
+
+		/// <summary>The XPath of the body runs whose style name has a prefix.</summary>
+		private static string RunsWithStylePrefix(string prefix)
+		{
+			return $"/w:document/w:body/w:p/w:r[starts-with(w:rPr/w:rStyle/@w:val, '{prefix}')]";
+		}
+
+		[Test]
+		public void SavePublishedDocx_MixedDirectionStringsInLeftToRightDictionary_MarksEachStringByItsDirection()
+		{
+			var docx = SaveDictionaryWithMixedDirectionStrings(DocEntryStyleName, DocEntryDisplayName);
+
+			var bibliographyRuns = RunsWithStylePrefix("Bibliography");
+			Assert.That(docx.Values(docx.Document, bibliographyRuns + "/w:t"),
+				Is.EqualTo(new[] { "דוד", " et ", "דניאל", "see ", "שלום", " too" }));
+			// Every run of the Hebrew string is marked, its English run too, so Word lays
+			// it out as one right-to-left text. In the English string only the Hebrew run
+			// is marked.
+			Assert.That(docx.Values(docx.Document, bibliographyRuns + "[w:rPr/w:rtl]/w:t"),
+				Is.EqualTo(new[] { "דוד", " et ", "דניאל", "שלום" }));
+			// The date is not string text, so only a right-to-left dictionary marks it.
+			Assert.That(docx.Count(docx.Document, RunsWithStylePrefix("Date Modified")), Is.EqualTo(1));
+			Assert.That(docx.Count(docx.Document, "//w:rtl"), Is.EqualTo(4));
+		}
+
+		[Test]
+		public void SavePublishedDocx_MixedDirectionStringsInRightToLeftDictionary_MarksEachStringByItsDirection()
+		{
+			var docx = SaveDictionaryWithMixedDirectionStrings(DocRtlEntryStyleName, DocRtlEntryDisplayName);
+
+			var bibliographyRuns = RunsWithStylePrefix("Bibliography");
+			Assert.That(docx.Values(docx.Document, bibliographyRuns + "/w:t"),
+				Is.EqualTo(new[] { "דוד", " et ", "דניאל", "see ", "שלום", " too" }));
+			// In the Hebrew string each run has its own direction. No run of the English
+			// string is marked, its Hebrew run included, so Word lays it out as one
+			// left-to-right text.
+			Assert.That(docx.Values(docx.Document, bibliographyRuns + "[w:rPr/w:rtl]/w:t"),
+				Is.EqualTo(new[] { "דוד", "דניאל" }));
+			// The date's writing system and the dictionary are both right-to-left.
+			Assert.That(docx.Count(docx.Document, RunsWithStylePrefix("Date Modified") + "[w:rPr/w:rtl]"),
+				Is.EqualTo(1));
+			Assert.That(docx.Count(docx.Document, "//w:rtl"), Is.EqualTo(3));
+		}
+
+		/// <summary>
+		/// Saves one entry with Hebrew text in a custom field whose node has no writing system
+		/// options, and returns the texts of the body runs marked right-to-left. The text is
+		/// one run, or three with a character style on the middle one. Hebrew is right-to-left
+		/// while the document is saved.
+		/// </summary>
+		private string[] SaveHebrewNoteAndGetRightToLeftTexts(string entryStyle, string entryLabel, bool threeRuns)
+		{
+			EnsureDocumentTestStyles();
+			var wsHe = ConfiguredXHTMLGeneratorTests.EnsureWritingSystemSetup(Cache, RtlVernacularWs, true);
+			var hebrew = Cache.ServiceLocator.WritingSystemManager.Get(wsHe);
+			var wasRightToLeft = hebrew.RightToLeftScript;
+			const string noteFieldName = "Doc Note";
+			try
+			{
+				hebrew.RightToLeftScript = true;
+				using (var noteField = new CustomFieldForTest(Cache, noteFieldName,
+					Cache.MetaDataCacheAccessor.GetClassId("LexEntry"), wsHe, CellarPropertyType.String, Guid.Empty))
+				{
+					var abri = CreateEntryForDocument("abri", "fr", "shelter", "en");
+					var note = threeRuns
+						? MakeStringWithStyledMiddleRun("דוד", " (2) ", "דניאל", wsHe, wsHe)
+						: TsStringUtils.MakeString("דוד (2)", wsHe);
+					Cache.MainCacheAccessor.SetString(abri.Hvo, noteField.Flid, note);
+					var noteNode = new ConfigurableDictionaryNode
+					{
+						FieldDescription = noteFieldName,
+						IsCustomField = true,
+						Label = "Note"
+					};
+					var configuration = CreateDocumentConfiguration("fr", "en", entryStyle, entryLabel, false, noteNode);
+					var docx = SaveAndReadDocx(new ICmObject[] { abri }, configuration);
+					Assert.That(string.Concat(docx.Values(docx.Document, RunsWithStylePrefix("Note") + "/w:t")),
+						Is.EqualTo(note.Text));
+					return docx.Values(docx.Document, "/w:document/w:body/w:p/w:r[w:rPr/w:rtl]/w:t");
+				}
+			}
+			finally
+			{
+				hebrew.RightToLeftScript = wasRightToLeft;
+			}
+		}
+
+		// A string of several runs whose node has no writing system options reaches the
+		// export as English text. Its runs are marked only in a right-to-left dictionary.
+		[Test]
+		public void SavePublishedDocx_StringWithoutWritingSystemOptionsInRightToLeftDictionary_MarksItsRuns()
+		{
+			Assert.That(SaveHebrewNoteAndGetRightToLeftTexts(DocRtlEntryStyleName, DocRtlEntryDisplayName, true),
+				Is.EqualTo(new[] { "דוד", " (2) ", "דניאל" }));
+		}
+
+		[Test]
+		public void SavePublishedDocx_StringWithoutWritingSystemOptionsInLeftToRightDictionary_MarksNoRun()
+		{
+			Assert.That(SaveHebrewNoteAndGetRightToLeftTexts(DocEntryStyleName, DocEntryDisplayName, true), Is.Empty);
+		}
+
+		[Test]
+		public void SavePublishedDocx_OneRunStringWithoutWritingSystemOptionsInLeftToRightDictionary_MarksTheRun()
+		{
+			Assert.That(SaveHebrewNoteAndGetRightToLeftTexts(DocEntryStyleName, DocEntryDisplayName, false),
+				Is.EqualTo(new[] { "דוד (2)" }));
+		}
+
+		/// <summary>
+		/// Gets the handle of a writing system that the project has, but in neither of its
+		/// writing system lists. That is how the writing system setup dialog leaves a
+		/// hidden one.
+		/// </summary>
+		private int EnsureUnlistedWritingSystem()
+		{
+			Cache.ServiceLocator.WritingSystemManager.GetOrSet(UnlistedWs, out var unlisted);
+			Assert.That(Cache.ServiceLocator.WritingSystems.AllWritingSystems, Does.Not.Contain(unlisted));
+			return unlisted.Handle;
+		}
+
+		/// <summary>The XPath of the name of the style that a style is based on.</summary>
+		private static string BasedOnOf(string styleId)
+		{
+			return $"/w:styles/w:style[@w:styleId='{styleId}']/w:basedOn/@w:val";
+		}
+
+		/// <summary>
+		/// Asserts that the styles part defines every style that a paragraph, a run or
+		/// another style refers to.
+		/// </summary>
+		private static void AssertEveryReferencedStyleIsDefined(SavedDocx docx)
+		{
+			var definedStyles = docx.Values(docx.Styles, "/w:styles/w:style/@w:styleId");
+			Assert.That(docx.Values(docx.Document, "//w:pStyle/@w:val").Distinct(), Is.SubsetOf(definedStyles));
+			Assert.That(docx.Values(docx.Document, "//w:rStyle/@w:val").Distinct(), Is.SubsetOf(definedStyles));
+			Assert.That(docx.Values(docx.Styles, "/w:styles/w:style/w:basedOn/@w:val").Distinct(),
+				Is.SubsetOf(definedStyles));
+		}
+
+		private static ConfigurableDictionaryNode CreateBibliographyNode(DictionaryNodeOptions wsOptions)
+		{
+			return new ConfigurableDictionaryNode
+			{
+				FieldDescription = "Bibliography",
+				DictionaryNodeOptions = wsOptions,
+				Label = "Bibliography"
+			};
+		}
+
+		[Test]
+		public void SavePublishedDocx_RunInWritingSystemOutsideTheLists_WritesTheRunInItsOwnStyle()
+		{
+			EnsureDocumentTestStyles();
+			var wsEn = Cache.WritingSystemFactory.GetWsFromStr("en");
+			var wsUnlisted = EnsureUnlistedWritingSystem();
+			var abri = CreateEntryForDocument("abri", "fr", "shelter", "en");
+			var bibliography = TsStringUtils.MakeString("see Lisboa too", wsEn).GetBldr();
+			bibliography.SetIntPropValues(4, 10, (int)FwTextPropType.ktptWs, (int)FwTextPropVar.ktpvDefault, wsUnlisted);
+			abri.Bibliography.set_String(wsEn, bibliography.GetString());
+			var configuration = CreateDocumentConfiguration("fr", "en", DocEntryStyleName, DocEntryDisplayName, false,
+				CreateBibliographyNode(ConfiguredXHTMLGeneratorTests.GetWsOptionsForLanguages(new[] { "en" })));
+
+			var docx = SaveAndReadDocx(new ICmObject[] { abri }, configuration);
+
+			Assert.That(docx.Values(docx.Document, RunsWithStylePrefix("Bibliography") + "/w:t"),
+				Is.EqualTo(new[] { "see ", "Lisboa", " too" }));
+			var unlistedStyle = $"Bibliography[lang={UnlistedWs}]";
+			Assert.That(RunTexts(docx, unlistedStyle), Is.EqualTo(new[] { "Lisboa" }));
+			Assert.That(docx.Value(docx.Styles, BasedOnOf(unlistedStyle)), Is.EqualTo($"Normal Font[lang={UnlistedWs}]"));
+			AssertEveryReferencedStyleIsDefined(docx);
+		}
+
+		// Text typed in French into the English field has no run in English, the writing
+		// system that the abbreviation is for.
+		[Test]
+		public void SavePublishedDocx_AbbreviationOfStringWithNoRunInItsWritingSystem_WritesBoth()
+		{
+			EnsureDocumentTestStyles();
+			var wsEn = Cache.WritingSystemFactory.GetWsFromStr("en");
+			var abri = CreateEntryForDocument("abri", "fr", "shelter", "en");
+			var wsFr = Cache.WritingSystemFactory.GetWsFromStr("fr");
+			abri.Bibliography.set_String(wsEn, TsStringUtils.MakeString("voir Dupont", wsFr));
+			var configuration = CreateDocumentConfiguration("fr", "en", DocEntryStyleName, DocEntryDisplayName, false,
+				CreateBibliographyNode(ConfiguredXHTMLGeneratorTests.GetWsOptionsForLanguageswithDisplayWsAbbrev(new[] { "en" })));
+
+			var docx = SaveAndReadDocx(new ICmObject[] { abri }, configuration);
+
+			var english = Cache.ServiceLocator.WritingSystemManager.Get(wsEn);
+			Assert.That(RunTexts(docx, "Writing System Abbreviation[lang=en]"),
+				Is.EqualTo(new[] { english.Abbreviation + " " }));
+			Assert.That(RunTexts(docx, "Bibliography[lang=fr]"), Is.EqualTo(new[] { "voir Dupont" }));
+			AssertEveryReferencedStyleIsDefined(docx);
+		}
+
+		/// <summary>
+		/// Saves one entry with a numbered sense while <paramref name="numberWs"/> is the
+		/// project's writing system for sense numbers.
+		/// </summary>
+		private SavedDocx SaveDictionaryWithSenseNumberIn(string numberWs)
+		{
+			EnsureDocumentTestStyles();
+			var homographConfiguration = Cache.ServiceLocator.GetInstance<HomographConfiguration>();
+			var originalWs = homographConfiguration.WritingSystem;
+			try
+			{
+				homographConfiguration.WritingSystem = numberWs;
+				var abri = CreateEntryForDocument("abri", "fr", "shelter", "en");
+				var configuration = CreateDocumentConfiguration("fr", "en", DocEntryStyleName, DocEntryDisplayName);
+				var senseOptions = (DictionaryNodeSenseOptions)configuration.Parts[0].Children.Last().DictionaryNodeOptions;
+				senseOptions.NumberingStyle = "%d";
+				senseOptions.NumberEvenASingleSense = true;
+				return SaveAndReadDocx(new ICmObject[] { abri }, configuration);
+			}
+			finally
+			{
+				homographConfiguration.WritingSystem = originalWs;
+			}
+		}
+
+		// A hidden writing system stays the project's writing system for sense numbers.
+		[Test]
+		public void SavePublishedDocx_SenseNumberInWritingSystemOutsideTheLists_WritesTheNumber()
+		{
+			EnsureUnlistedWritingSystem();
+
+			var docx = SaveDictionaryWithSenseNumberIn(UnlistedWs);
+
+			var numberStyle = $"Sense Number[lang={UnlistedWs}]";
+			Assert.That(RunTexts(docx, numberStyle), Is.EqualTo(new[] { "1" }));
+			Assert.That(docx.Value(docx.Styles, BasedOnOf(numberStyle)), Is.EqualTo($"Normal Font[lang={UnlistedWs}]"));
+			AssertEveryReferencedStyleIsDefined(docx);
+		}
+
+		// The text that reports a mistake in a table is in the writing system of the FLEx
+		// interface, which need not be in the project's lists.
+		[Test]
+		public void SavePublishedDocx_TableMistakeWithInterfaceWritingSystemOutsideTheLists_WritesTheError()
+		{
+			EnsureDocumentTestStyles();
+			EnsureUnlistedWritingSystem();
+			var wsEn = Cache.WritingSystemFactory.GetWsFromStr("en");
+			var wsManager = Cache.ServiceLocator.WritingSystemManager;
+			var originalUserWs = wsManager.UserWritingSystem;
+			const string tableFieldName = "Doc Table";
+			try
+			{
+				wsManager.UserWritingSystem = wsManager.Get(UnlistedWs);
+				using (var tableField = new CustomFieldForTest(Cache, tableFieldName, LexEntryTags.kClassId,
+					WritingSystemServices.kwsAnal, CellarPropertyType.String, Guid.Empty))
+				{
+					var abri = CreateEntryForDocument("abri", "fr", "shelter", "en");
+					// Text between \tr and the first cell marker is a mistake.
+					Cache.MainCacheAccessor.SetString(abri.Hvo, tableField.Flid,
+						TsStringUtils.MakeString(@"\tr stray \tc1 cell", wsEn));
+					var tableNode = new ConfigurableDictionaryNode
+					{
+						FieldDescription = tableFieldName,
+						IsCustomField = true,
+						Label = "Table"
+					};
+					var configuration = CreateDocumentConfiguration("fr", "en", DocEntryStyleName, DocEntryDisplayName,
+						false, tableNode);
+
+					var docx = SaveAndReadDocx(new ICmObject[] { abri }, configuration);
+
+					var error = docx.Value(docx.Document,
+						$"//w:r[w:rPr/w:rStyle/@w:val='Table[lang={UnlistedWs}]']/w:t");
+					Assert.That(error, Does.Contain("\"stray\""));
+					AssertEveryReferencedStyleIsDefined(docx);
+				}
+			}
+			finally
+			{
+				wsManager.UserWritingSystem = originalUserWs;
+			}
 		}
 
 		[Test]

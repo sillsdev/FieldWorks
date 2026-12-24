@@ -790,6 +790,12 @@ namespace SIL.FieldWorks.IText
 			Subscriber.Subscribe(EventConstants.RefreshInterlin, RefreshInterlin, window);
 			Subscriber.Subscribe(PropertyConstants.PropertyChanged(PropertyConstants.ITexts_AddWordsToLexicon),
 				AddWordsToLexiconChanged, window);
+			// These two menu items are enabled only while the Baseline tab shows, so a change
+			// never reaches a hidden pane.
+			Subscriber.Subscribe(PropertyConstants.PropertyChanged(PropertyConstants.ShowInvisibleSpaces),
+				m_rtPane.ShowInvisibleSpacesChanged, window);
+			Subscriber.Subscribe(PropertyConstants.PropertyChanged(PropertyConstants.ClickInvisibleSpace),
+				m_rtPane.ClickInvisibleSpaceChanged, window);
 		}
 
 		// Only a Gloss tab that is showing needs telling: showing it sets its lines up again.
