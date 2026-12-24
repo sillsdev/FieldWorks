@@ -81,7 +81,10 @@ namespace SIL.PrepFLExDBTests
 			// If we try to create the custom field before the master possibility list, the field is not created.
 			customFields = Preparer.GetListOfCustomFields();
 			Assert.AreEqual(0, customFields.Count);
-			Preparer.AddPCPATRSenseCustomField();
+			Preparer.AddPCPATRSenseCustomField(PcPatrConstants.PcPatrFeatureDescriptorCustomField);
+			customFields = Preparer.GetListOfCustomFields();
+			Assert.AreEqual(0, customFields.Count);
+			Preparer.AddPCPATRSenseCustomField(PcPatrConstants.PcPatrFeatureDescriptorImpliedCustomField);
 			customFields = Preparer.GetListOfCustomFields();
 			Assert.AreEqual(0, customFields.Count);
 
@@ -96,23 +99,35 @@ namespace SIL.PrepFLExDBTests
 			// Add custom field
 			customFields = Preparer.GetListOfCustomFields();
 			Assert.AreEqual(0, customFields.Count);
-			Preparer.AddPCPATRSenseCustomField();
+			CheckCustomFieldValues(PcPatrConstants.PcPatrFeatureDescriptorCustomField, 1);
+			// Invoke it again.  Only one should exist.
+			Preparer.AddPCPATRSenseCustomField(PcPatrConstants.PcPatrFeatureDescriptorCustomField);
 			customFields = Preparer.GetListOfCustomFields();
 			Assert.AreEqual(1, customFields.Count);
-			var cf = customFields.Find(fd => fd.Name == PcPatrConstants.PcPatrFeatureDescriptorCustomField);
+
+			CheckCustomFieldValues(PcPatrConstants.PcPatrFeatureDescriptorImpliedCustomField, 2);
+			// Invoke it again.  Only two should exist.
+			Preparer.AddPCPATRSenseCustomField(PcPatrConstants.PcPatrFeatureDescriptorImpliedCustomField);
+			customFields = Preparer.GetListOfCustomFields();
+			Assert.AreEqual(2, customFields.Count);
+
+			FixtureTeardown();
+		}
+
+		private void CheckCustomFieldValues(string fieldName, int count)
+		{
+			Preparer.AddPCPATRSenseCustomField(fieldName);
+			customFields = Preparer.GetListOfCustomFields();
+			Assert.AreEqual(count, customFields.Count);
+			var cf = customFields.Find(fd => fd.Name == fieldName);
 			Assert.IsNotNull(cf);
 			Assert.IsTrue(cf.IsCustomField);
-			Assert.AreEqual(PcPatrConstants.PcPatrFeatureDescriptorCustomField, cf.Name);
-			Assert.AreEqual(PcPatrConstants.PcPatrFeatureDescriptorCustomField, cf.Userlabel);
+			Assert.AreEqual(fieldName, cf.Name);
+			Assert.AreEqual(fieldName, cf.Userlabel);
 			Assert.AreEqual(CellarPropertyType.ReferenceCollection, cf.Type);
 			Assert.AreEqual(LexSenseTags.kClassId, cf.Class);
 			Assert.AreEqual(CmCustomItemTags.kClassId, cf.DstCls);
 			Assert.AreEqual(WritingSystemServices.kwsAnal, cf.WsSelector);
-			// Invoke it again.  Only one should exist.
-			Preparer.AddPCPATRSenseCustomField();
-			customFields = Preparer.GetListOfCustomFields();
-			Assert.AreEqual(1, customFields.Count);
-			FixtureTeardown();
 		}
 
 		private void CheckPossibilityList(ICmPossibilityListRepository possListRepository)

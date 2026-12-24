@@ -28,6 +28,7 @@ namespace SIL.PcPatrFLEx
 		private IList<IText> Texts { get; set; }
 		private IList<SegmentToShow> SegmentsInListBox { get; set; }
 		private FLExDBExtractor Extractor { get; set; }
+		private PcPatrImpliedUpdater Updater { get; set; }
 		private string GrammarFile { get; set; }
 		private Font AnalysisFont { get; set; }
 		private Font VernacularFont { get; set; }
@@ -256,7 +257,21 @@ namespace SIL.PcPatrFLEx
 			var preparer = new Preparer(Cache, false);
 			preparer.PropTable = PropTable;
 			preparer.AddPCPATRList();
-			preparer.AddPCPATRSenseCustomField();
+			preparer.AddPCPATRSenseCustomField(PcPatrConstants.PcPatrFeatureDescriptorCustomField);
+			bool justCreated = preparer.AddPCPATRSenseCustomField(PcPatrConstants.PcPatrFeatureDescriptorImpliedCustomField);
+			if (justCreated)
+			{
+				var fd = preparer.GetListOfCustomFields().Find(fd => fd.Name == PcPatrConstants.PcPatrFeatureDescriptorImpliedCustomField);
+				if (fd != null)
+				{
+					if (Updater == null)
+					{	// can be null when just creating the first time
+						Updater = new PcPatrImpliedUpdater(Cache, Extractor, Extractor.CustomFieldImplied);
+					}
+					Updater.CustomFieldImplied = fd;
+					Updater.UpdateAllSenses();
+				}
+			}
 			FwUtils.Publisher.Publish(new PublisherParameterObject(EventConstants.MasterRefresh, null, PropTable.GetWindow()));
 		}
 
@@ -265,8 +280,16 @@ namespace SIL.PcPatrFLEx
 			splitContainer1.SplitterDistance = SplitterLocationRetrieved;
 			if (Cache != null)
 			{
+				Extractor = new FLExDBExtractor(Cache)
+				{
+					KeepTrackOfSensesForImplied = true
+				};
 				EnsureDatabaseHasBeenPrepped();
-				Extractor = new FLExDBExtractor(Cache);
+				if (Updater == null)
+				{	// can be null when the implied cusotm field already exists
+					Updater = new PcPatrImpliedUpdater(Cache, Extractor, Extractor.CustomFieldImplied);
+				}
+				Extractor.Updater = Updater;
 				AnalysisFont = FLExFormUtilities.CreateFont(Cache.LanguageProject.DefaultAnalysisWritingSystem);
 				lbTexts.Font = AnalysisFont;
 				VernacularFont = FLExFormUtilities.CreateFont(Cache.LanguageProject.DefaultVernacularWritingSystem);
@@ -344,6 +367,7 @@ namespace SIL.PcPatrFLEx
 			Application.DoEvents();
 			var selectedSegmentsToShow = lbSegments.SelectedItems;
 			BadGlossesFound = false;
+			Extractor.ResetExtractor();
 			string ana = GetAnaForm(selectedSegmentsToShow);
 			if (!AllWordsAreParsed(ana))
 				return;
@@ -624,6 +648,7 @@ namespace SIL.PcPatrFLEx
 			Application.DoEvents();
 			var selectedTextToShow = lbTexts.SelectedItem as IText;
 			BadGlossesFound = false;
+			Extractor.ResetExtractor();
 			string ana = GetAnaForm(selectedTextToShow);
 			if (!AllWordsAreParsed(ana))
 				return;
