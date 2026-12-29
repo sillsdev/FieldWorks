@@ -5,4 +5,6 @@
 using System.Reflection;
 using System.Runtime.CompilerServices;
 
+[assembly: InternalsVisibleTo("ParserUITests")]
+
 // [assembly: AssemblyTitle("UI components for FW parser")] // Sanitized by convert_generate_assembly_info

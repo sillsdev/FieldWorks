@@ -31,6 +31,7 @@
     <Reference Include="ApplicationTransforms" Condition="Exists('$(dir-outputBase)\\ApplicationTransforms.dll')">
       <HintPath>$(dir-outputBase)\\ApplicationTransforms.dll</HintPath>
     </Reference>
+    <Reference Include="System.Windows.Forms" />
     <Reference Include="System.Xml.Linq" />
     <Reference Include="netstandard" />
   </ItemGroup>
@@ -38,6 +39,7 @@
     <ProjectReference Include="../../../Common/FwUtils/FwUtils.csproj" />
     <ProjectReference Include="../../../Common/FwUtils/FwUtilsTests/FwUtilsTests.csproj" />
     <ProjectReference Include="../../../Utilities/XMLUtils/XMLUtils.csproj" />
+    <ProjectReference Include="../ParserUI.csproj" />
   </ItemGroup>
   <ItemGroup>
     <Compile Include="..\..\..\CommonAssemblyInfo.cs">
