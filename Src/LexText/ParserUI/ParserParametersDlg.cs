@@ -48,6 +48,9 @@ namespace SIL.FieldWorks.LexText.Controls
 		private const string MaxAlternatives = "MaxAlternatives";
 		private const string MaxAnalysesToReturn = "MaxAnalysesToReturn";
 
+		private static readonly string[] XAmpleColumns = GetColumnNames(CreateXAmpleDataTable);
+		private static readonly string[] HCColumns = GetColumnNames(CreateHCDataTable);
+
 		#region Data members
 
 		private readonly IHelpTopicProvider m_helpTopicProvider;
@@ -206,12 +209,64 @@ namespace SIL.FieldWorks.LexText.Controls
 
 		private void btnOK_Click(object sender, EventArgs e)
 		{
-			XElement newParserParamsElem = XElement.Parse(m_dsParserParameters.GetXml());
-			XElement oldParserParamsElem = XElement.Parse(XmlRep);
-			newParserParamsElem.Add(oldParserParamsElem.Element("ActiveParser"));
-			newParserParamsElem.Add(oldParserParamsElem.Element("CompoundRules"));
-			XmlRep = newParserParamsElem.ToString();
-			ValidateValues(newParserParamsElem);
+			XmlRep = MergeUpdatedParserParameters(XmlRep, m_dsParserParameters.GetXml());
+			ValidateValues(XElement.Parse(XmlRep));
+		}
+
+		/// <summary>
+		/// Merges edited XAmple and HC columns from updatedDataSetXml into oldXml while
+		/// preserving all other sibling elements, unknown nested children, and attributes.
+		/// </summary>
+		internal static string MergeUpdatedParserParameters(string oldXml, string updatedDataSetXml)
+		{
+			XElement mergedElem = XElement.Parse(oldXml);
+			XElement updatedElem = XElement.Parse(updatedDataSetXml);
+			MergeSection(mergedElem, updatedElem, XAmple, XAmpleColumns);
+			MergeSection(mergedElem, updatedElem, HC, HCColumns);
+			return mergedElem.ToString();
+		}
+
+		private static void MergeSection(XElement targetRoot, XElement updatedRoot,
+			string sectionName, string[] knownColumns)
+		{
+			XElement updatedSection = updatedRoot.Element(sectionName);
+			if (updatedSection == null)
+				return;
+
+			XElement existingSection = targetRoot.Element(sectionName);
+			if (existingSection == null)
+			{
+				targetRoot.Add(new XElement(updatedSection));
+				return;
+			}
+
+			foreach (string columnName in knownColumns)
+			{
+				XElement existingChild = existingSection.Element(columnName);
+				XElement updatedChild = updatedSection.Element(columnName);
+				if (updatedChild != null)
+				{
+					if (existingChild != null)
+					{
+						existingChild.ReplaceWith(new XElement(updatedChild));
+						existingSection.Elements(columnName).Skip(1).Remove();
+					}
+					else
+					{
+						existingSection.Add(new XElement(updatedChild));
+					}
+				}
+				else
+				{
+					existingSection.Elements(columnName).Remove();
+				}
+			}
+		}
+
+		private static string[] GetColumnNames(Func<DataTable> createTable)
+		{
+			using (DataTable table = createTable())
+				return table.Columns.Cast<DataColumn>().Select(column => column.ColumnName).ToArray();
 		}
 
 		private void btnHCMaxCompoundRuleApps_Click(object sender, EventArgs e)
@@ -358,7 +413,7 @@ namespace SIL.FieldWorks.LexText.Controls
 			return new DataView(table) { AllowNew = false };
 		}
 
-		private DataTable CreateXAmpleDataTable()
+		internal static DataTable CreateXAmpleDataTable()
 		{
 			var tblXAmple = new DataTable(XAmple);
 			tblXAmple.Columns.Add(MaxNulls, typeof(int));
@@ -371,7 +426,7 @@ namespace SIL.FieldWorks.LexText.Controls
 			return tblXAmple;
 		}
 
-		private DataTable CreateHCDataTable()
+		internal static DataTable CreateHCDataTable()
 		{
 			var tblHC = new DataTable(HC);
 			tblHC.Columns.Add(DelReapps, typeof(int));
