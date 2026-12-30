@@ -120,7 +120,13 @@
   <data name="ksRedoDisambiguation" xml:space="preserve">
     <value>Redo disambiguation</value>
   </data>
+  <data name="ksRedoPcPatrImpliedSetting" xml:space="preserve">
+    <value>Redo setting all PCPATR Implied values</value>
+  </data>
   <data name="ksUndoDisambiguation" xml:space="preserve">
     <value>Undo disambiguation</value>
+  </data>
+  <data name="ksUndoPcPatrImpliedSetting" xml:space="preserve">
+    <value>Undo setting all PCPATR Implied values</value>
   </data>
 </root>

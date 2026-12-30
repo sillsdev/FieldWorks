@@ -140,7 +140,7 @@ namespace SIL.PcPatrFLEx
 		{
 			var preparer = new Preparer(Cache, false);
 			preparer.AddPCPATRList();
-			preparer.AddPCPATRSenseCustomField();
+			preparer.AddPCPATRSenseCustomField(PcPatrConstants.PcPatrFeatureDescriptorCustomField);
 		}
 
 		public void PrepareForm()

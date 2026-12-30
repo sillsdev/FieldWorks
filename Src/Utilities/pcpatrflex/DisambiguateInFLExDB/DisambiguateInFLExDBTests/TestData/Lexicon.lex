@@ -1,7 +1,7 @@
 \w si
 \c n
 \g =POSS
-\f
+\f 
 
 \w a
 \c art
@@ -96,7 +96,7 @@
 \w as_for
 \c tm
 \g as_for
-\f
+\f 
 
 \w as
 \c conj
@@ -131,7 +131,7 @@
 \w bah
 \c dem
 \g this
-\f
+\f 
 
 \w ball
 \c n
@@ -191,7 +191,7 @@
 \w big
 \c adj
 \g big
-\f
+\f 
 
 \w Bill
 \c n
@@ -251,7 +251,7 @@
 \w brand
 \c n
 \g brand
-\f
+\f 
 
 \w break
 \c v
@@ -271,7 +271,7 @@
 \w bus
 \c n
 \g bus
-\f
+\f 
 
 \w buy
 \c v
@@ -311,7 +311,7 @@
 \w can
 \c aux
 \g can
-\f
+\f 
 
 \w can-buy
 \c v
@@ -346,7 +346,7 @@
 \w cereal
 \c n
 \g cereal
-\f
+\f 
 
 \w certain
 \c adj
@@ -371,7 +371,7 @@
 \w color
 \c n
 \g color
-\f
+\f 
 
 \w come
 \c v
@@ -411,7 +411,7 @@
 \w could
 \c aux
 \g could
-\f
+\f 
 
 \w curtains
 \c n
@@ -421,7 +421,7 @@
 \w dance
 \c v
 \g dance
-\f
+\f 
 
 \w dancing
 \c v
@@ -441,7 +441,7 @@
 \w do
 \c aux
 \g do
-\f present -third_singular_subject
+\f -third_singular_subject present
 
 \w does
 \c aux
@@ -471,17 +471,17 @@
 \w don't
 \c aux
 \g do-n't
-\f negative_suffix present -third_singular_subject
+\f -third_singular_subject negative_suffix present
 
 \w door
 \c n
 \g door
-\f
+\f 
 
 \w dull
 \c adj
 \g dull
-\f
+\f 
 
 \w eats
 \c v
@@ -491,7 +491,7 @@
 \w either
 \c initconj
 \g either
-\f
+\f 
 
 \w ERG
 \c case
@@ -526,12 +526,12 @@
 \w fight
 \c n
 \g fight-N
-\f
+\f 
 
 \w fight
 \c v
 \g fight
-\f
+\f 
 
 \w find
 \c v
@@ -541,17 +541,17 @@
 \w first
 \c ordinal
 \g 1st
-\f
+\f 
 
 \w fish
 \c n
 \g fish
-\f
+\f 
 
 \w FOC
 \c fm
 \g FOC
-\f
+\f 
 
 \w for
 \c comp
@@ -566,7 +566,7 @@
 \w friendly
 \c adj
 \g friendly
-\f
+\f 
 
 \w from
 \c p
@@ -596,7 +596,7 @@
 \w gift
 \c n
 \g gift
-\f
+\f 
 
 \w gift-FOC
 \c n
@@ -621,7 +621,7 @@
 \w glass
 \c n
 \g glass
-\f
+\f 
 
 \w glass-FOC
 \c n
@@ -666,17 +666,17 @@
 \w great
 \c adj
 \g great
-\f
+\f 
 
 \w handsome
 \c adj
 \g handsome
-\f
+\f 
 
 \w happy
 \c adj
 \g happy
-\f
+\f 
 
 \w hard
 \c adj
@@ -686,12 +686,12 @@
 \w has
 \c aux
 \g has
-\f
+\f 
 
 \w have
 \c aux
 \g have
-\f
+\f 
 
 \w hay
 \c v
@@ -706,7 +706,7 @@
 \w healthy
 \c adj
 \g healthy
-\f
+\f 
 
 \w he-foc
 \c pro
@@ -731,7 +731,7 @@
 \w hi
 \c greet
 \g hi
-\f
+\f 
 
 \w him
 \c pro
@@ -771,7 +771,7 @@
 \w how
 \c excl
 \g how-Excl
-\f
+\f 
 
 \w how
 \c deg
@@ -791,7 +791,7 @@
 \w if
 \c comp
 \g if
-\f question -root
+\f -root question
 
 \w if-s
 \c cond
@@ -836,7 +836,7 @@
 \w last
 \c adj
 \g last
-\f
+\f 
 
 \w late
 \c adv
@@ -861,7 +861,7 @@
 \w light
 \c n
 \g light
-\f
+\f 
 
 \w like
 \c v
@@ -916,7 +916,7 @@
 \w may
 \c aux
 \g may
-\f
+\f 
 
 \w me
 \c pro
@@ -941,7 +941,7 @@
 \w money
 \c n
 \g money
-\f
+\f 
 
 \w money-if
 \c n
@@ -996,7 +996,7 @@
 \w new
 \c adj
 \g new
-\f
+\f 
 
 \w new-foc
 \c adj
@@ -1006,12 +1006,12 @@
 \w nice
 \c adj
 \g nice
-\f
+\f 
 
 \w no
 \c neg
 \g no
-\f
+\f 
 
 \w nobody
 \c pro
@@ -1076,12 +1076,12 @@
 \w or
 \c conj
 \g or
-\f
+\f 
 
 \w other
 \c adj
 \g other
-\f
+\f 
 
 \w out
 \c p
@@ -1121,7 +1121,7 @@
 \w pie
 \c n
 \g pie
-\f
+\f 
 
 \w pieces
 \c n
@@ -1136,7 +1136,7 @@
 \w pro
 \c n
 \g FAVOR
-\f
+\f 
 
 \w put
 \c v
@@ -1186,12 +1186,12 @@
 \w rhumba
 \c n
 \g rhumba
-\f
+\f 
 
 \w room
 \c n
 \g room
-\f
+\f 
 
 \w said
 \c v
@@ -1206,7 +1206,7 @@
 \w save
 \c v
 \g save
-\f
+\f 
 
 \w saw
 \c v
@@ -1331,7 +1331,7 @@
 \w then
 \c conseq
 \g then
-\f
+\f 
 
 \w then
 \c adv
@@ -1441,7 +1441,7 @@
 \w two
 \c num
 \g 2
-\f
+\f 
 
 \w up
 \c p
@@ -1466,7 +1466,7 @@
 \w wall
 \c n
 \g wall
-\f
+\f 
 
 \w walls
 \c n
@@ -1511,7 +1511,7 @@
 \w well
 \c adj
 \g well
-\f
+\f 
 
 \w well-SUP
 \c adj

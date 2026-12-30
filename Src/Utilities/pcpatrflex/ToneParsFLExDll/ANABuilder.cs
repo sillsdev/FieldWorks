@@ -37,7 +37,7 @@ namespace SIL.ToneParsFLEx
 			CustomSenseField = customFields.Find(
 				fd => fd.Name == ToneParsConstants.ToneParsPropertiesSenseCustomField
 			);
-			CustomList = extractor.FillCustomList(ToneParsConstants.ToneParsPropertiesList);
+			CustomList = extractor.FindCustomList(ToneParsConstants.ToneParsPropertiesList);
 		}
 
 		public string ExtractTextSegmentAndParseWordAsANA(ISegment segment)

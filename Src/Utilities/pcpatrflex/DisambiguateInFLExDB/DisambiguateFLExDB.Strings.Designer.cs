@@ -70,11 +70,29 @@ namespace SIL.DisambiguateInFLExDB {
         }
         
         /// <summary>
+        ///   Looks up a localized string similar to Redo setting all PCPATR Implied values.
+        /// </summary>
+        internal static string ksRedoPcPatrImpliedSetting {
+            get {
+                return ResourceManager.GetString("ksRedoPcPatrImpliedSetting", resourceCulture);
+            }
+        }
+        
+        /// <summary>
         ///   Looks up a localized string similar to Undo disambiguation.
         /// </summary>
         internal static string ksUndoDisambiguation {
             get {
                 return ResourceManager.GetString("ksUndoDisambiguation", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to Undo setting all PCPATR Implied values.
+        /// </summary>
+        internal static string ksUndoPcPatrImpliedSetting {
+            get {
+                return ResourceManager.GetString("ksUndoPcPatrImpliedSetting", resourceCulture);
             }
         }
     }
