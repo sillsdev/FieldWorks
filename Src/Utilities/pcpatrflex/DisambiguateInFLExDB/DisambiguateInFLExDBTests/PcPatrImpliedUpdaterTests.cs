@@ -40,7 +40,10 @@ namespace SIL.DisambiguateInFLExDBTest
 			base.FixtureSetup();
 			string basedir = Path.Combine(FwDirectoryFinder.SourceDirectory, "Utilities", "pcpatrflex", "DisambiguateInFLExDB");
 			string testfile = Path.Combine(basedir, "DisambiguateInFLExDBTests", "TestData", "PCPATRImpliedTesting.fwdata");
-
+			if (File.Exists(testfile + ".lock"))
+			{
+				File.Delete(testfile + ".lock");
+			}
 			ProjId = new ProjectId(testfile);
 
 			FwRegistryHelper.Initialize();
